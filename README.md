@@ -1,8 +1,7 @@
 # firmador-digital-cr (`firmador-cr`)
 
-> **Download Standalone Windows `.exe` (v0.1.0):** [**firmador-cr.exe**](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-cr.exe) *(~10.6 MB · standalone native binary · zero Adobe, Java, or Visual Studio runtime required)*
->
-> All releases: [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases)
+> **Download Standalone Windows `.exe` (v0.1.0):** [**release/firmador-cr.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-cr.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-cr.exe)
+> *(~10.6 MB · standalone native binary · zero Adobe, Java, or Visual Studio runtime required)*
 
 An **open-source** (dual-licensed under **MIT / Apache-2.0**), fast, adware-free **one-step PAdES-B-LTA** PDF signer for **Costa Rica's Firma Digital (BCCR / SINPE)** written in Rust.
 

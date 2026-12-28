@@ -1,0 +1,8 @@
+/target
+**/*.rs.bk
+*.pdb
+*.pdf
+!tests/fixtures/*.pdf
+.DS_Store
+Thumbs.db
+.env

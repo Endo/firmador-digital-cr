@@ -1,0 +1,22 @@
+[package]
+name = "firma-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Core Costa Rica Firma Digital (BCCR/SINPE) PAdES-B-LTA PDF signing library"
+
+[dependencies]
+thiserror.workspace = true
+zeroize.workspace = true
+cryptoki.workspace = true
+x509-cert.workspace = true
+der.workspace = true
+cms.workspace = true
+const-oid.workspace = true
+sha2.workspace = true
+hex.workspace = true
+chrono.workspace = true
+lopdf.workspace = true
+underskrift.workspace = true
+tracing.workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "firma-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "CLI for signing PDFs with Costa Rica Firma Digital (one-step PAdES-B-LTA)"
+
+[[bin]]
+name = "firmador-cr"
+path = "src/main.rs"
+
+[dependencies]
+firma-core = { path = "../firma-core" }
+anyhow.workspace = true
+tokio.workspace = true
+clap.workspace = true
+rpassword.workspace = true
+zeroize.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

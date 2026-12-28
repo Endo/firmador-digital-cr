@@ -98,12 +98,38 @@ Los PDFs generados cumplen con la **Ley N.° 8454** y la **Política de Formatos
 - **No requiere:** Adobe Acrobat, Java/JRE ni Visual Studio C++ Redistributable (el `.exe` de Windows se compila con `+crt-static`).
 
 ### Para compilar desde el código fuente (desarrolladores)
-- **Rust** (`stable-x86_64-pc-windows-msvc`, edition 2024)
-- **Windows:** Visual Studio Build Tools 2022 (*Desktop development with C++* + Windows 10/11 SDK)
-- Comando de compilación:
-  ```powershell
-  cargo build --release
-  ```
+
+#### 1. Requisitos previos (Windows)
+1. **Rust** (`stable-x86_64-pc-windows-msvc`, edition 2024):
+   ```powershell
+   winget install Rustlang.Rustup
+   rustup default stable-x86_64-pc-windows-msvc
+   ```
+2. **Visual Studio Build Tools 2022** (*Desktop development with C++* + Windows 10/11 SDK — solo necesario en tiempo de compilación, no en las PCs destino):
+   ```powershell
+   winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+   ```
+   *(Si al compilar `link.exe` o `kernel32.lib` no aparecen en `PATH`, ejecutá los comandos desde **Developer PowerShell for VS 2022** o verificá que el workload **Desktop development with C++** esté instalado.)*
+
+#### 2. Clonar y compilar
+```powershell
+git clone https://github.com/Endo/firmador-digital-cr.git
+cd firmador-digital-cr
+
+# Compilación release (binario optimizado con +crt-static)
+cargo build --release
+```
+
+El ejecutable standalone quedará en:
+```text
+target\release\firmador-cr.exe
+```
+
+#### 3. Verificar compilación local
+```powershell
+.\target\release\firmador-cr.exe --help
+.\target\release\firmador-cr.exe certs
+```
 
 ---
 

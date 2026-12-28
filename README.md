@@ -146,10 +146,10 @@ target\release\firmador-cr.exe
 
 ---
 
-## Autor, Open Source y Roadmap
+## Autor, Licencia y Roadmap
 
 - **Autor:** Alberto Mesen Blanco ([@Endo](https://github.com/Endo))
-- **Licencia:** **MIT OR Apache-2.0** (proyecto **open source** — contribuciones, auditorías e issues son bienvenidos)
+- **Licencia:** Este proyecto es **open source** y cuenta con licencia dual bajo [**MIT**](LICENSE-MIT) **OR** [**Apache-2.0**](LICENSE-APACHE), a tu elección. Contribuciones, auditorías e issues son bienvenidos.
 
 - [x] `firma-core` + CLI `firmador-cr` (PAdES-B-LTA en un paso, validado 100% en verde en GAUDI, sello vectorial monocromático compacto)
 - [ ] App de escritorio minimalista (Tauri 2 + drag-and-drop de PDF + colocación de sello en 1 clic)

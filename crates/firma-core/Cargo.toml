@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+authors.workspace = true
 description = "Core Costa Rica Firma Digital (BCCR/SINPE) PAdES-B-LTA PDF signing library"
 
 [dependencies]

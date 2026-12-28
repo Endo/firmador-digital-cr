@@ -1,106 +1,106 @@
 # firmador-digital-cr (`firmador-cr`)
 
-> **Download Standalone Windows `.exe` (v0.1.0):** [**release/firmador-cr.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-cr.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-cr.exe)
-> *(~10.6 MB · standalone native binary · zero Adobe, Java, or Visual Studio runtime required)*
+> **Descargar `.exe` standalone para Windows (v0.1.0):** [**release/firmador-cr.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-cr.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-cr.exe)
+> *(~10.6 MB · binario nativo standalone · sin Adobe, sin Java y sin Visual Studio runtime)*
 
-An **open-source** (dual-licensed under **MIT / Apache-2.0**), fast, adware-free **one-step PAdES-B-LTA** PDF signer for **Costa Rica's Firma Digital (BCCR / SINPE)** written in Rust.
+Herramienta **open source** (licencia dual **MIT / Apache-2.0**), rápida y libre de adware para firmar documentos PDF en **un solo paso** bajo el estándar **PAdES-B-LTA** usando la **Firma Digital de Costa Rica (BCCR / SINPE)**, escrita en **Rust**.
 
-Unlike Adobe Acrobat Reader—which requires importing `.acrobatsecuritysettings` and performing a two-step workflow (*Firmar digitalmente* + *Marca de hora*)—`firmador-cr` signs, timestamps, embeds full certificate & revocation chains for both the signer and the TSA, and seals the document in **one command and one PIN prompt**.
+A diferencia de Adobe Acrobat Reader —que exige importar archivos `.acrobatsecuritysettings` y hacer un proceso manual de dos pasos (*Firmar digitalmente* + *Marca de hora*)—, `firmador-cr` firma el PDF, agrega el sello visual, solicita el estampado de tiempo al BCCR, incrusta las cadenas de certificados y datos de revocación tanto del firmante como de la TSA, y sella el documento en **un solo comando y un único ingreso de PIN**.
 
 ---
 
-## Commands & Arguments
+## Comandos y argumentos
 
-### 1. List Connected Cards & Certificates (`certs`)
-Detects your smart card reader and lists certificates on the inserted card, identifying the `(FIRMA)` signing certificate vs. `(AUTENTICACION)`.
+### 1. Listar tarjetas y certificados conectados (`certs`)
+Detecta el lector de tarjetas inteligentes y lista los certificados disponibles en la tarjeta insertada, diferenciando el certificado de `(FIRMA)` del de `(AUTENTICACION)`.
 
 ```powershell
 firmador-cr.exe certs [OPTIONS]
 ```
 
-| Argument | Default | Description |
+| Argumento | Valor por defecto | Descripción |
 | :--- | :--- | :--- |
-| `--pkcs11 <PATH>` | Auto-detected (`idoPKCS.dll` / `asepkcs.dll`) | Custom path to a PKCS#11 middleware library. |
+| `--pkcs11 <PATH>` | Detección automática (`idoPKCS.dll` / `asepkcs.dll`) | Ruta personalizada a la librería PKCS#11 del middleware. |
 
 ---
 
-### 2. Sign a PDF in One Step (`sign`)
-Signs a PDF with your Costa Rica `(FIRMA)` certificate, embeds an ultra-compact monochrome visual stamp, fetches BCCR/SINPE timestamps and revocation data (CRLs/OCSP), and writes a **PAdES-B-LTA** PDF. Prompts securely for your PIN (never echoed, never auto-retried to protect against the 3-strike card lockout).
+### 2. Firmar un PDF en un solo paso (`sign`)
+Firma un PDF usando tu certificado `(FIRMA)` de Costa Rica, coloca un sello visual monocromático compacto, obtiene las marcas de tiempo del BCCR/SINPE y los datos de revocación (CRL/OCSP), y genera un archivo **PAdES-B-LTA**. Solicita el PIN de forma segura en consola (oculto y sin reintentos automáticos para evitar el bloqueo de 3 intentos de la tarjeta).
 
 ```powershell
 firmador-cr.exe sign <INPUT> [OPTIONS]
 ```
 
-| Argument | Default | Description |
+| Argumento | Valor por defecto | Descripción |
 | :--- | :--- | :--- |
-| `<INPUT>` | *(required)* | Path to the input PDF file. |
-| `-o, --output <PATH>` | `<input>_firmado.pdf` | Output path for the signed PDF. |
-| `--page <N>` | `1` | 1-based page number where the visible signature stamp is placed. |
-| `--pos <X,Y>` | `50,50` | 1-click bottom-left position in PDF points (uses fixed compact dimensions: `185×34 pt`, or `185×42 pt` with `--reason`). |
-| `--rect <LLX,LLY,URX,URY>` | *(overrides `--pos`)* | Explicit signature rectangle in PDF points from bottom-left (e.g., `50,95,235,137`). |
-| `--invisible` | `false` | Create an invisible digital signature (no visual stamp). |
-| `--reason <TEXT>` | *(none)* | Optional reason (`Motivo`) shown in the stamp and PDF signature metadata. |
-| `--location <TEXT>` | `Costa Rica` | Location recorded in PDF signature metadata. |
-| `--no-lta` | `false` | Skip LTV (`/DSS`) and BCCR TSA timestamps (produces PAdES-B-B only, for offline testing). |
-| `--tsa <URL>` | `http://tsa.sinpe.fi.cr/tsahttp/` | Custom RFC 3161 Time Stamp Authority URL. |
-| `--slot <INDEX>` | `0` (first active slot) | 0-based smart card slot index if multiple readers are connected. |
-| `--pkcs11 <PATH>` | Auto-detected | Custom path to a PKCS#11 library. |
-| `--certs-dir <DIR>` | `C:\Firma Digital\certificados` | Directory containing BCCR/MICITT CA certificates (`.crt`/`.cer`). |
+| `<INPUT>` | *(obligatorio)* | Ruta al archivo PDF de entrada. |
+| `-o, --output <PATH>` | `<input>_firmado.pdf` | Ruta de salida del PDF firmado. |
+| `--page <N>` | `1` | Número de página (iniciando en 1) donde se coloca la firma visible. |
+| `--pos <X,Y>` | `50,50` | Posición inferior izquierda en puntos PDF para colocación en 1 clic con tamaño compacto fijo (`185×34 pt`, o `185×42 pt` si se incluye `--reason`). |
+| `--rect <LLX,LLY,URX,URY>` | *(sobrescribe `--pos`)* | Rectángulo exacto de la firma visible en puntos PDF desde la esquina inferior izquierda (ej. `50,95,235,137`). |
+| `--invisible` | `false` | Aplica una firma digital invisible (sin sello gráfico). |
+| `--reason <TEXT>` | *(ninguno)* | Motivo opcional (`Motivo`) mostrado en el sello visual y en los metadatos de la firma PDF. |
+| `--location <TEXT>` | `Costa Rica` | Ubicación registrada en los metadatos de la firma PDF. |
+| `--no-lta` | `false` | Omite el LTV (`/DSS`) y las marcas de tiempo de la TSA (genera solo PAdES-B-B, útil para pruebas offline). |
+| `--tsa <URL>` | `http://tsa.sinpe.fi.cr/tsahttp/` | URL personalizada del servidor RFC 3161 TSA. |
+| `--slot <INDEX>` | `0` (primer slot activo) | Índice del slot del lector (base 0) si hay varios lectores conectados. |
+| `--pkcs11 <PATH>` | Detección automática | Ruta personalizada a la librería PKCS#11. |
+| `--certs-dir <DIR>` | `C:\Firma Digital\certificados` | Carpeta local con los certificados de las CA del BCCR/MICITT (`.crt`/`.cer`). |
 
-#### Examples
+#### Ejemplos
 ```powershell
-# Basic one-step PAdES-B-LTA signature (outputs document_firmado.pdf)
-firmador-cr.exe sign document.pdf
+# Firma PAdES-B-LTA en un solo paso (genera documento_firmado.pdf)
+firmador-cr.exe sign documento.pdf
 
-# Place compact stamp at (50, 95) on page 1 with a reason
-firmador-cr.exe sign contract.pdf --page 1 --pos 50,95 --reason "Aprobado"
+# Colocar sello compacto en (50, 95) de la página 1 con motivo
+firmador-cr.exe sign contrato.pdf --page 1 --pos 50,95 --reason "Aprobado"
 
-# Invisible signature to a custom output file
-firmador-cr.exe sign report.pdf -o signed_report.pdf --invisible
+# Firma invisible hacia una ruta de salida específica
+firmador-cr.exe sign informe.pdf -o informe_oficial.pdf --invisible
 ```
 
 ---
 
-### 3. Verify Signatures (`verify`)
-Inspects all signatures in a PDF, checking ByteRange integrity, CMS cryptographic validity, PAdES level, and trust against the local BCCR root (`CA RAIZ NACIONAL - COSTA RICA v2`).
+### 3. Verificar firmas en un PDF (`verify`)
+Inspecciona todas las firmas contenidas en un PDF, verificando la integridad del `ByteRange`, la validez criptográfica del CMS, el nivel PAdES y la cadena de confianza contra la raíz nacional (`CA RAIZ NACIONAL - COSTA RICA v2`).
 
 ```powershell
 firmador-cr.exe verify <INPUT> [OPTIONS]
 ```
 
-| Argument | Default | Description |
+| Argumento | Valor por defecto | Descripción |
 | :--- | :--- | :--- |
-| `<INPUT>` | *(required)* | Path to the signed PDF file. |
-| `--certs-dir <DIR>` | `C:\Firma Digital\certificados` | Directory containing BCCR/MICITT CA certificates. |
+| `<INPUT>` | *(obligatorio)* | Ruta al archivo PDF firmado. |
+| `--certs-dir <DIR>` | `C:\Firma Digital\certificados` | Carpeta local con los certificados de las CA del BCCR/MICITT. |
 
 ---
 
-## Validation & Compliance
+## Validación y estándares
 
-Signed PDFs are built to comply with Costa Rica's **Ley N° 8454** and MICITT's **Política de Formatos Oficiales de los Documentos Electrónicos Firmados Digitalmente**, and pass **all green checkmarks** in **Agente GAUDI** and **Central Directo**:
+Los PDFs generados cumplen con la **Ley N.° 8454** y la **Política de Formatos Oficiales de los Documentos Electrónicos Firmados Digitalmente** del MICITT, y aprueban **todos los checks en verde** en el **Agente GAUDI** y **Central Directo**:
 
-- **Profile:** **ETSI PAdES-BASELINE-LTA** (`/SubFilter /ETSI.CAdES.detached` + `/Type /DocTimeStamp` `/SubFilter /ETSI.RFC3161`).
-- **Digest & Signature:** SHA-256 + RSA PKCS#1 v1.5 (private key never leaves the smart card chip).
-- **Certificate Selection:** Automatically selects the `nonRepudiation` (`(FIRMA)`) certificate and resolves the exact BCCR issuing CA generation via `AKI == SKI` matching.
-- **Official Timestamping (B-T & B-LTA):** Queries BCCR's official SINPE RFC 3161 TSA (`http://tsa.sinpe.fi.cr/tsahttp/`) for both the inner CMS signature timestamp (`id-aa-signatureTimeStampToken`) and the outer PDF Document Timestamp.
-- **Long-Term Validation (B-LT):** Embeds certificates, CRLs/OCSP responses, and `/VRI` entries inside the PDF `/DSS` dictionary for **both** the signer certificate chain **and** the TSA certificate chain (`TSA SINPE v4` → `CA POLITICA SELLADO DE TIEMPO` → `CA RAIZ NACIONAL`).
-- **Multi-Signature Safe:** Uses PDF incremental updates only so prior signatures remain valid.
+- **Perfil:** **ETSI PAdES-BASELINE-LTA** (`/SubFilter /ETSI.CAdES.detached` + `/Type /DocTimeStamp` `/SubFilter /ETSI.RFC3161`).
+- **Hash y firma:** SHA-256 + RSA PKCS#1 v1.5 (la llave privada nunca sale del chip de la tarjeta inteligente).
+- **Selección de certificado:** Selecciona automáticamente el certificado con `KeyUsage: nonRepudiation` (`(FIRMA)`) y resuelve la generación exacta de la CA emisora del BCCR comparando `AKI == SKI`.
+- **Estampado de tiempo oficial (B-T y B-LTA):** Consulta la TSA oficial del SINPE/BCCR (`http://tsa.sinpe.fi.cr/tsahttp/`) vía RFC 3161 tanto para el timestamp interno del CMS (`id-aa-signatureTimeStampToken`) como para el `DocTimeStamp` final del PDF.
+- **Validación a largo plazo (B-LT / LTV):** Incrusta en el diccionario `/DSS` y `/VRI` del PDF los certificados, CRLs y respuestas OCSP tanto de la cadena del firmante como de la cadena de la TSA (`TSA SINPE v4` → `CA POLITICA SELLADO DE TIEMPO` → `CA RAIZ NACIONAL`).
+- **Compatible con múltiples firmas:** Usa únicamente incremental updates de PDF, preservando intactas las firmas anteriores.
 
 ---
 
-## Dependencies
+## Dependencias
 
-### Runtime (End Users)
-- **Costa Rica Firma Digital Middleware** (official BCCR/Idopte installer, e.g., `sfd_Windows_rev26_12.exe`), which provides:
-  - Smart card PKCS#11 library (`C:\Program Files\Smart Card Middleware\bin\idoPKCS.dll` or `asepkcs.dll`)
-  - Local BCCR/MICITT CA certificates (`C:\Firma Digital\certificados\`)
-- **Internet access** to reach BCCR's SINPE TSA (`http://tsa.sinpe.fi.cr/tsahttp/`) and CRL endpoints (`http://www.firmadigital.go.cr/repositorio/...`) when creating PAdES-B-LTA signatures.
-- **Not required:** No Adobe Acrobat, no Java/JRE, and no Visual Studio C++ Redistributable (the Windows `.exe` is statically linked with `+crt-static`).
+### En tiempo de ejecución (usuarios finales)
+- **Middleware oficial de Firma Digital de Costa Rica** (instalador del BCCR/Idopte, p. ej. `sfd_Windows_rev26_12.exe`), que provee:
+  - Librería PKCS#11 (`C:\Program Files\Smart Card Middleware\bin\idoPKCS.dll` o `asepkcs.dll`)
+  - Certificados locales de la jerarquía BCCR/MICITT (`C:\Firma Digital\certificados\`)
+- **Conexión a internet** para consultar la TSA del SINPE (`http://tsa.sinpe.fi.cr/tsahttp/`) y las CRLs del repositorio oficial (`http://www.firmadigital.go.cr/repositorio/...`) al generar firmas PAdES-B-LTA.
+- **No requiere:** Adobe Acrobat, Java/JRE ni Visual Studio C++ Redistributable (el `.exe` de Windows se compila con `+crt-static`).
 
-### Build from Source (Developers)
+### Para compilar desde el código fuente (desarrolladores)
 - **Rust** (`stable-x86_64-pc-windows-msvc`, edition 2024)
-- **Windows:** Visual Studio Build Tools 2022 (Desktop development with C++ + Windows 10/11 SDK)
-- Build command:
+- **Windows:** Visual Studio Build Tools 2022 (*Desktop development with C++* + Windows 10/11 SDK)
+- Comando de compilación:
   ```powershell
   cargo build --release
   ```
@@ -109,22 +109,22 @@ Signed PDFs are built to comply with Costa Rica's **Ley N° 8454** and MICITT's 
 
 ## Tech Stack
 
-| Layer | Crate / Technology | Role |
+| Capa | Crate / Tecnología | Rol |
 | :--- | :--- | :--- |
-| **Language** | **Rust** (Workspace: `firma-core` + `firma-cli`) | Memory-safe, fast, single-binary native execution |
-| **PDF Signing & PAdES** | [`underskrift`](https://crates.io/crates/underskrift) + [`tsp-ltv`](https://crates.io/crates/tsp-ltv) | PAdES-B-B → B-LTA, incremental PDF updates, RFC 3161 TSA, OCSP/CRL, DSS/VRI, verification |
-| **Smart Card Interface** | [`cryptoki`](https://crates.io/crates/cryptoki) | Safe Rust PKCS#11 wrapper for `idoPKCS.dll` / `asepkcs.dll` |
-| **Cryptography & ASN.1** | `x509-cert`, `cms`, `der`, `sha2`, `const-oid`, `zeroize` | Pure-Rust X.509/CMS/DER parsing, `AKI == SKI` chain matching, PIN memory zeroization |
-| **PDF Manipulation** | [`lopdf`](https://crates.io/crates/lopdf) | PDF object serialization & incremental `/DSS` updates |
-| **CLI** | `clap`, `rpassword`, `tokio`, `tracing` | Argument parsing, masked PIN prompt, async HTTP for TSA/CRLs |
+| **Lenguaje** | **Rust** (Workspace: `firma-core` + `firma-cli`) | Ejecutable nativo rápido, seguro en memoria y sin dependencias externas |
+| **Firma PDF y PAdES** | [`underskrift`](https://crates.io/crates/underskrift) + [`tsp-ltv`](https://crates.io/crates/tsp-ltv) | PAdES-B-B → B-LTA, incremental updates, RFC 3161 TSA, OCSP/CRL, DSS/VRI y verificación |
+| **Smart Card** | [`cryptoki`](https://crates.io/crates/cryptoki) | Wrapper seguro de PKCS#11 en Rust para `idoPKCS.dll` / `asepkcs.dll` |
+| **Criptografía y ASN.1** | `x509-cert`, `cms`, `der`, `sha2`, `const-oid`, `zeroize` | Parseo X.509/CMS/DER en Rust puro, resolución de cadena `AKI == SKI` y limpieza segura del PIN en memoria |
+| **Manipulación PDF** | [`lopdf`](https://crates.io/crates/lopdf) | Serialización de objetos PDF e incremental updates del `/DSS` |
+| **CLI** | `clap`, `rpassword`, `tokio`, `tracing` | Parseo de argumentos, lectura segura de PIN y cliente HTTP async para TSA/CRLs |
 
 ---
 
-## Open Source & Roadmap
+## Open Source y Roadmap
 
-This project is **open source** under the **MIT OR Apache-2.0** license. Contributions and audits are welcome.
+Este proyecto es **open source** bajo licencia dual **MIT OR Apache-2.0**. Contribuciones, auditorías e issues son bienvenidos.
 
-- [x] `firma-core` + `firmador-cr` CLI (one-step PAdES-B-LTA, GAUDI all-green validated, compact monochrome vector stamp)
-- [ ] Minimalist Desktop UI (Tauri 2 + drag-and-drop PDF + 1-click stamp placement)
-- [ ] Headless Webapp Bridge & TypeScript SDK
-- [ ] iOS App (CryptoTokenKit / GAUDI Móvil)
+- [x] `firma-core` + CLI `firmador-cr` (PAdES-B-LTA en un paso, validado 100% en verde en GAUDI, sello vectorial monocromático compacto)
+- [ ] App de escritorio minimalista (Tauri 2 + drag-and-drop de PDF + colocación de sello en 1 clic)
+- [ ] Bridge headless para webapps y SDK en TypeScript
+- [ ] App para iOS (CryptoTokenKit / GAUDI Móvil)

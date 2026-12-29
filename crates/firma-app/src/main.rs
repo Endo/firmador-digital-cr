@@ -53,6 +53,7 @@ struct StampPlacementInput {
 #[derive(Debug, Deserialize)]
 struct SignDocumentRequest {
     input_path: String,
+    output_path: String,
     pin: String,
     slot_index: Option<usize>,
     reason: Option<String>,
@@ -93,6 +94,32 @@ async fn pick_and_open_pdf() -> Result<Option<OpenedPdfResponse>, String> {
         }
         None => Ok(None),
     }
+}
+
+#[tauri::command]
+async fn pick_save_pdf_path(default_path: String) -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let p = PathBuf::from(&default_path);
+        let mut dlg = rfd::FileDialog::new()
+            .set_title("Guardar documento firmado")
+            .add_filter("Documentos PDF", &["pdf"]);
+        if let Some(dir) = p.parent().filter(|d| d.exists()) {
+            dlg = dlg.set_directory(dir);
+        }
+        if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+            dlg = dlg.set_file_name(name);
+        }
+        dlg.save_file().map(|out| {
+            // Ensure .pdf extension if user typed a bare name
+            if out.extension().is_none() {
+                out.with_extension("pdf").display().to_string()
+            } else {
+                out.display().to_string()
+            }
+        })
+    })
+    .await
+    .map_err(|e| format!("Error al abrir diálogo de guardado: {e}"))
 }
 
 #[tauri::command]
@@ -172,7 +199,7 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
         .await
         .map_err(|e| format!("Error durante el firmado PAdES-B-LTA: {e}"))?;
 
-    let output_path = cli::default_output_path(&input_path);
+    let output_path = PathBuf::from(&req.output_path);
     std::fs::write(&output_path, &signed_pdf)
         .map_err(|e| format!("No se pudo guardar el PDF firmado: {e}"))?;
 
@@ -250,8 +277,10 @@ fn read_and_inspect_pdf(path: &Path) -> Result<OpenedPdfResponse, String> {
                         }
                     };
 
-                    let integrity_ok =
-                        s.integrity_ok && s.digest_matches && !s.modifications_after_signing;
+                    // Note: `modifications_after_signing` is true whenever a subsequent signature,
+                    // /DSS update, or DocTimeStamp is appended — true cryptographic integrity is
+                    // `integrity_ok && digest_matches` (ByteRange matches signed CMS digest).
+                    let integrity_ok = s.integrity_ok && s.digest_matches;
                     let cert_valid = format!("{:?}", s.certificate_validity) == "Valid";
                     let chain_trusted = s.chain_trusted;
                     let is_valid_overall = integrity_ok && cert_valid && chain_trusted;
@@ -350,6 +379,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             check_health,
             pick_and_open_pdf,
+            pick_save_pdf_path,
             open_pdf_path,
             get_initial_pdf_path,
             sign_pdf_document,

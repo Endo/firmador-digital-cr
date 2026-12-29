@@ -23,12 +23,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version: "24"
           cache: "npm"
           cache-dependency-path: "ui/package-lock.json"
 
@@ -60,7 +60,7 @@ jobs:
 
       - name: Upload unsigned build artifact
         id: upload-unsigned
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: firmador-digital-cr-unsigned
           path: |
@@ -99,7 +99,7 @@ jobs:
           "$hash  firmador-digital-cr.exe" | Set-Content -Path "release-assets\SHA256SUMS.txt" -NoNewline -Encoding ascii
 
       - name: Upload signed artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: firmador-digital-cr-signed
           path: |

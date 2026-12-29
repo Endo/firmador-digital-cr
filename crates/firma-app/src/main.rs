@@ -9,9 +9,17 @@ use std::sync::Mutex;
 use base64::Engine;
 use firma_core::bccr::{resolve_issuer_chain, BCCR_TSA_URL};
 use firma_core::card::{extract_cn, list_card_certificates, resolve_pkcs11_path, Pkcs11CardSigner};
+use firma_core::container::{
+    extract_asice_entry, list_asice_payloads, sign_asice, sign_odf, sign_ooxml, verify_asice,
+    verify_odf, verify_ooxml, DocumentKind, DocxVisualSignature,
+};
 use firma_core::health::{check_prerequisites, HealthStatus};
 use firma_core::pdf::{sign_pdf_multi_stamp, verify_pdf, SignPdfRequest, StampPlacement};
+use firma_core::xades::{
+    sign_xml_enveloped, verify_xml_enveloped, XadesSignOptions, XadesSignatureInfo,
+};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tauri::State;
 use zeroize::Zeroizing;
 
@@ -34,6 +42,7 @@ struct ExistingSignatureDto {
     cert_valid: bool,
     chain_trusted: bool,
     trust_anchor: Option<String>,
+    is_hacienda_atv: bool,
     timestamp_ok: bool,
     is_valid_overall: bool,
 }
@@ -42,7 +51,12 @@ struct ExistingSignatureDto {
 struct OpenedPdfResponse {
     path: String,
     file_name: String,
+    file_kind: String,
+    format_label: String,
+    file_size: u64,
+    sha256_hex: String,
     bytes_base64: String,
+    asice_entries: Vec<String>,
     existing_signatures: Vec<ExistingSignatureDto>,
 }
 
@@ -51,6 +65,15 @@ struct StampPlacementInput {
     page: u32,
     x: f32,
     y: f32,
+}
+
+#[derive(Debug, Deserialize)]
+struct DocxVisualInput {
+    x_pt: f32,
+    y_pt: f32,
+    anchor_paragraph_index: usize,
+    #[serde(default)]
+    stamp_png_base64: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -63,6 +86,8 @@ struct SignDocumentRequest {
     reason: Option<String>,
     invisible: bool,
     placements: Vec<StampPlacementInput>,
+    #[serde(default)]
+    docx_visual: Option<DocxVisualInput>,
 }
 
 #[derive(Debug, Serialize)]
@@ -82,8 +107,15 @@ async fn check_health() -> Result<HealthStatus, String> {
 async fn pick_and_open_pdf() -> Result<Option<OpenedPdfResponse>, String> {
     let picked = tokio::task::spawn_blocking(|| {
         rfd::FileDialog::new()
-            .set_title("Seleccionar documento PDF")
-            .add_filter("Documentos PDF", &["pdf"])
+            .set_title("Seleccionar archivo para firmar")
+            .add_filter(
+                "Documentos compatibles",
+                &[
+                    "pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "xml", "asice", "doc",
+                    "xls", "ppt",
+                ],
+            )
+            .add_filter("Todos los archivos", &["*"])
             .pick_file()
     })
     .await
@@ -93,7 +125,7 @@ async fn pick_and_open_pdf() -> Result<Option<OpenedPdfResponse>, String> {
         Some(path) => {
             let res = tokio::task::spawn_blocking(move || read_and_inspect_pdf(&path))
                 .await
-                .map_err(|e| format!("Error leyendo PDF: {e}"))??;
+                .map_err(|e| format!("Error leyendo archivo: {e}"))??;
             Ok(Some(res))
         }
         None => Ok(None),
@@ -104,19 +136,55 @@ async fn pick_and_open_pdf() -> Result<Option<OpenedPdfResponse>, String> {
 async fn pick_save_pdf_path(default_path: String) -> Result<Option<String>, String> {
     tokio::task::spawn_blocking(move || {
         let p = PathBuf::from(&default_path);
+        let kind = DocumentKind::from_path(&p);
+        let orig_name = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("documento");
+
+        let (default_name, target_ext, filter_label): (String, String, &str) = match kind {
+            DocumentKind::Generic => (
+                format!("{orig_name}.asice"),
+                "asice".to_string(),
+                "Contenedor firmado ASiC-E",
+            ),
+            DocumentKind::Pdf => (orig_name.to_string(), "pdf".to_string(), "Documentos PDF"),
+            DocumentKind::Xml => (orig_name.to_string(), "xml".to_string(), "Documentos XML"),
+            DocumentKind::Docx => (orig_name.to_string(), "docx".to_string(), "Documentos Word"),
+            DocumentKind::Ooxml => {
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("xlsx")
+                    .to_ascii_lowercase();
+                (orig_name.to_string(), ext, "Documentos Office")
+            }
+            DocumentKind::Odf => {
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("odt")
+                    .to_ascii_lowercase();
+                (orig_name.to_string(), ext, "Documentos OpenDocument")
+            }
+            DocumentKind::Asice => (
+                orig_name.to_string(),
+                "asice".to_string(),
+                "Contenedor firmado ASiC-E",
+            ),
+        };
+
         let mut dlg = rfd::FileDialog::new()
             .set_title("Guardar documento firmado")
-            .add_filter("Documentos PDF", &["pdf"]);
+            .add_filter(filter_label, &[target_ext.as_str()]);
         if let Some(dir) = p.parent().filter(|d| d.exists()) {
             dlg = dlg.set_directory(dir);
         }
-        if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-            dlg = dlg.set_file_name(name);
-        }
+        dlg = dlg.set_file_name(&default_name);
+
         dlg.save_file().map(|out| {
-            // Ensure .pdf extension if user typed a bare name
             if out.extension().is_none() {
-                out.with_extension("pdf").display().to_string()
+                out.with_extension(&target_ext).display().to_string()
             } else {
                 out.display().to_string()
             }
@@ -160,8 +228,13 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
             .collect()
     };
 
-    let pdf_bytes = std::fs::read(&input_path)
-        .map_err(|e| format!("No se pudo leer el PDF de entrada: {e}"))?;
+    let file_bytes = std::fs::read(&input_path).map_err(|e| friendly_read_error(&e))?;
+    let kind = DocumentKind::from_path(&input_path);
+    let file_name = input_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("documento")
+        .to_string();
 
     let lib_path = resolve_pkcs11_path(req.pkcs11_path.as_deref())
         .map_err(|e| format!("Drivers de Firma Digital no encontrados: {e}"))?;
@@ -188,26 +261,107 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
         }
     })?;
 
-    let base_req = SignPdfRequest {
-        page: 1,
-        rect: None,
-        signer_name: signer.signer_cn().to_string(),
-        reason,
-        location: Some("Costa Rica".to_string()),
-        tsa_url: BCCR_TSA_URL.to_string(),
-        enable_lta: true,
-        ca_pool,
+    let signed_bytes = match kind {
+        DocumentKind::Pdf => {
+            let base_req = SignPdfRequest {
+                page: 1,
+                rect: None,
+                signer_name: signer.signer_cn().to_string(),
+                reason,
+                location: Some("Costa Rica".to_string()),
+                tsa_url: BCCR_TSA_URL.to_string(),
+                enable_lta: true,
+                ca_pool,
+            };
+            sign_pdf_multi_stamp(&file_bytes, &signer, &base_req, &placements)
+                .await
+                .map_err(|e| format!("Error durante el firmado PAdES-B-LTA: {e}"))?
+        }
+        DocumentKind::Xml => {
+            let opts = XadesSignOptions {
+                reason,
+                location: Some("Costa Rica".to_string()),
+                tsa_url: BCCR_TSA_URL.to_string(),
+                enable_lta: true,
+                ca_pool,
+                ..Default::default()
+            };
+            sign_xml_enveloped(&file_bytes, &signer, &opts)
+                .await
+                .map_err(|e| format!("Error durante el firmado XML XAdES-B-LTA: {e}"))?
+        }
+        DocumentKind::Odf => {
+            let opts = XadesSignOptions {
+                reason,
+                location: Some("Costa Rica".to_string()),
+                tsa_url: BCCR_TSA_URL.to_string(),
+                enable_lta: true,
+                ca_pool,
+                ..Default::default()
+            };
+            sign_odf(&file_bytes, &signer, &opts)
+                .await
+                .map_err(|e| format!("Error durante el firmado ODF XAdES-B-LTA: {e}"))?
+        }
+        DocumentKind::Docx | DocumentKind::Ooxml => {
+            let opts = XadesSignOptions {
+                reason: reason.clone(),
+                location: Some("Costa Rica".to_string()),
+                tsa_url: BCCR_TSA_URL.to_string(),
+                enable_lta: true,
+                ca_pool,
+                ..Default::default()
+            };
+            let docx_visual = if kind == DocumentKind::Docx && !invisible {
+                req.docx_visual.map(|v| {
+                    let custom_png_bytes = v.stamp_png_base64.and_then(|b64| {
+                        base64::engine::general_purpose::STANDARD.decode(b64).ok()
+                    });
+                    DocxVisualSignature {
+                        x_pt: v.x_pt,
+                        y_pt: v.y_pt,
+                        anchor_paragraph_index: v.anchor_paragraph_index,
+                        signer_name: signer.signer_cn().to_string(),
+                        reason,
+                        custom_png_bytes,
+                    }
+                })
+            } else {
+                None
+            };
+            sign_ooxml(&file_bytes, &signer, &opts, docx_visual.as_ref())
+                .await
+                .map_err(|e| format!("Error durante el firmado OOXML XAdES-B-LTA: {e}"))?
+        }
+        DocumentKind::Asice | DocumentKind::Generic => {
+            let opts = XadesSignOptions {
+                reason,
+                location: Some("Costa Rica".to_string()),
+                tsa_url: BCCR_TSA_URL.to_string(),
+                enable_lta: true,
+                ca_pool,
+                ..Default::default()
+            };
+            sign_asice(
+                &file_bytes,
+                &file_name,
+                kind == DocumentKind::Asice,
+                &signer,
+                &opts,
+            )
+            .await
+            .map_err(|e| format!("Error durante el firmado ASiC-E: {e}"))?
+        }
     };
 
-    let signed_pdf = sign_pdf_multi_stamp(&pdf_bytes, &signer, &base_req, &placements)
-        .await
-        .map_err(|e| format!("Error durante el firmado PAdES-B-LTA: {e}"))?;
-
     let output_path = PathBuf::from(&req.output_path);
-    std::fs::write(&output_path, &signed_pdf)
-        .map_err(|e| format!("No se pudo guardar el PDF firmado: {e}"))?;
+    std::fs::write(&output_path, &signed_bytes).map_err(|e| friendly_save_error(&e))?;
 
-    let signatures_applied = if invisible { 1 } else { placements.len().max(1) };
+    let signatures_applied = if kind == DocumentKind::Pdf && !invisible {
+        placements.len().max(1)
+    } else {
+        1
+    };
 
     Ok(SignResult {
         output_path: output_path.display().to_string(),
@@ -247,6 +401,50 @@ fn open_website() -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn extract_asice_file(
+    asice_path: String,
+    entry_name: String,
+) -> Result<Option<String>, String> {
+    let asice_pb = PathBuf::from(&asice_path);
+    let asice_bytes = std::fs::read(&asice_pb).map_err(|e| friendly_read_error(&e))?;
+    let payload_bytes = extract_asice_entry(&asice_bytes, &entry_name)
+        .map_err(|e| format!("No se pudo extraer el archivo: {e}"))?;
+
+    let default_dir = asice_pb.parent().map(|p| p.to_path_buf());
+    let file_only = Path::new(&entry_name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&entry_name)
+        .to_string();
+
+    let picked = tokio::task::spawn_blocking(move || {
+        let mut dlg = rfd::FileDialog::new()
+            .set_title("Extraer archivo original")
+            .set_file_name(&file_only);
+        if let Some(dir) = default_dir.filter(|d| d.exists()) {
+            dlg = dlg.set_directory(dir);
+        }
+        dlg.save_file()
+    })
+    .await
+    .map_err(|e| format!("Error al abrir diálogo de guardado: {e}"))?;
+
+    match picked {
+        Some(dest) => {
+            std::fs::write(&dest, &payload_bytes).map_err(|e| friendly_save_error(&e))?;
+            Ok(Some(dest.display().to_string()))
+        }
+        None => Ok(None),
+    }
+}
+
+#[tauri::command]
+fn focus_main_window(window: tauri::Window) {
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+}
+
+#[tauri::command]
 fn open_in_default_viewer(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -258,99 +456,204 @@ fn open_in_default_viewer(path: String) -> Result<(), String> {
     Ok(())
 }
 
+fn friendly_save_error(e: &std::io::Error) -> String {
+    match e.raw_os_error() {
+        Some(32) | Some(33) => {
+            "No se pudo guardar el archivo porque está abierto en otro programa (por ejemplo Word o un lector de PDF). Ciérrelo e intente nuevamente.".to_string()
+        }
+        Some(5) => {
+            "No tiene permisos para guardar en la carpeta seleccionada. Elija otra ubicación.".to_string()
+        }
+        _ => match e.kind() {
+            std::io::ErrorKind::PermissionDenied => {
+                "No tiene permisos para guardar en esta ubicación. Seleccione otra carpeta.".to_string()
+            }
+            std::io::ErrorKind::NotFound => {
+                "No se encontró la carpeta de destino seleccionada.".to_string()
+            }
+            _ => "No se pudo guardar el documento firmado. Verifique que el archivo no esté abierto en otro programa.".to_string(),
+        },
+    }
+}
+
+fn friendly_read_error(e: &std::io::Error) -> String {
+    match e.raw_os_error() {
+        Some(32) | Some(33) => {
+            "No se pudo leer el archivo porque está bloqueado por otro programa. Ciérrelo e intente nuevamente.".to_string()
+        }
+        _ => match e.kind() {
+            std::io::ErrorKind::NotFound => "El archivo seleccionado ya no existe o fue movido.".to_string(),
+            std::io::ErrorKind::PermissionDenied => "No tiene permisos para leer el archivo seleccionado.".to_string(),
+            _ => "No se pudo leer el archivo seleccionado.".to_string(),
+        },
+    }
+}
+
+fn xades_to_dto(s: XadesSignatureInfo) -> ExistingSignatureDto {
+    let clean_name = s
+        .signer_name
+        .map(|cn| cn.strip_suffix("(FIRMA)").unwrap_or(&cn).trim().to_string());
+    ExistingSignatureDto {
+        field_name: s.signature_id,
+        signer_name: clean_name,
+        signer_id: s.signer_id,
+        signing_time: s.signing_time,
+        reason: s.reason,
+        page: None,
+        rect: None,
+        status: if s.is_valid_overall {
+            "Válida".to_string()
+        } else {
+            "Inválida".to_string()
+        },
+        pades_level: s.level,
+        integrity_ok: s.integrity_ok,
+        cert_valid: s.cert_valid,
+        chain_trusted: s.chain_trusted,
+        trust_anchor: s.trust_anchor,
+        is_hacienda_atv: s.is_hacienda_atv,
+        timestamp_ok: s.timestamp_ok,
+        is_valid_overall: s.is_valid_overall,
+    }
+}
+
 fn read_and_inspect_pdf(path: &Path) -> Result<OpenedPdfResponse, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("No se pudo leer el archivo: {e}"))?;
+    let file_size = bytes.len() as u64;
+    let sha256_hex = hex::encode(Sha256::digest(&bytes));
+    let kind = DocumentKind::from_path(path);
     let file_name = path
         .file_name()
         .and_then(|s| s.to_str())
-        .unwrap_or("documento.pdf")
+        .unwrap_or("documento")
         .to_string();
 
-    let widget_meta = extract_sig_widget_metadata(&bytes);
     let ca_pool = cli::load_ca_pool(None);
-    let existing_signatures = match verify_pdf(&bytes, &ca_pool) {
-        Ok(report) => {
-            let has_doc_timestamp = report
-                .signatures
-                .iter()
-                .any(|s| format!("{:?}", s.signature_type) == "DocTimestamp");
+    let existing_signatures: Vec<ExistingSignatureDto> = match kind {
+        DocumentKind::Pdf => {
+            let widget_meta = extract_sig_widget_metadata(&bytes);
+            match verify_pdf(&bytes, &ca_pool) {
+                Ok(report) => {
+                    let has_doc_timestamp = report
+                        .signatures
+                        .iter()
+                        .any(|s| format!("{:?}", s.signature_type) == "DocTimestamp");
 
-            report
-                .signatures
-                .into_iter()
-                .filter(|s| format!("{:?}", s.signature_type) != "DocTimestamp")
-                .map(|s| {
-                    let raw_signer = s.signer_name.clone().unwrap_or_default();
-                    let signer_id = extract_serial_number(&raw_signer);
-                    let clean_name = extract_cn(&raw_signer)
-                        .map(|cn| cn.strip_suffix("(FIRMA)").unwrap_or(&cn).trim().to_string())
-                        .or(s.signer_name.clone());
+                    report
+                        .signatures
+                        .into_iter()
+                        .filter(|s| format!("{:?}", s.signature_type) != "DocTimestamp")
+                        .map(|s| {
+                            let raw_signer = s.signer_name.clone().unwrap_or_default();
+                            let signer_id = extract_serial_number(&raw_signer);
+                            let clean_name = extract_cn(&raw_signer)
+                                .map(|cn| {
+                                    cn.strip_suffix("(FIRMA)").unwrap_or(&cn).trim().to_string()
+                                })
+                                .or(s.signer_name.clone());
 
-                    let pades_raw = format!("{:?}", s.pades_level);
-                    let timestamp_ok = has_doc_timestamp
-                        || matches!(pades_raw.as_str(), "BT" | "BLT" | "BLTA");
-                    let pades_label = if has_doc_timestamp && s.chain_trusted {
-                        "PAdES-B-LTA".to_string()
-                    } else {
-                        match pades_raw.as_str() {
-                            "BLTA" => "PAdES-B-LTA".to_string(),
-                            "BLT" => "PAdES-B-LT".to_string(),
-                            "BT" => "PAdES-B-T".to_string(),
-                            "BB" => "PAdES-B-B".to_string(),
-                            other => other.to_string(),
-                        }
-                    };
+                            let pades_raw = format!("{:?}", s.pades_level);
+                            let timestamp_ok = has_doc_timestamp
+                                || matches!(pades_raw.as_str(), "BT" | "BLT" | "BLTA");
+                            let pades_label = if has_doc_timestamp && s.chain_trusted {
+                                "PAdES-B-LTA".to_string()
+                            } else {
+                                match pades_raw.as_str() {
+                                    "BLTA" => "PAdES-B-LTA".to_string(),
+                                    "BLT" => "PAdES-B-LT".to_string(),
+                                    "BT" => "PAdES-B-T".to_string(),
+                                    "BB" => "PAdES-B-B".to_string(),
+                                    other => other.to_string(),
+                                }
+                            };
 
-                    // Note: `modifications_after_signing` is true whenever a subsequent signature,
-                    // /DSS update, or DocTimeStamp is appended — true cryptographic integrity is
-                    // `integrity_ok && digest_matches` (ByteRange matches signed CMS digest).
-                    let integrity_ok = s.integrity_ok && s.digest_matches;
-                    let cert_valid = format!("{:?}", s.certificate_validity) == "Valid";
-                    let chain_trusted = s.chain_trusted;
-                    let is_valid_overall = integrity_ok && cert_valid && chain_trusted;
-                    let trust_anchor = s
-                        .trust_anchor
-                        .as_deref()
-                        .map(|a| extract_cn(a).unwrap_or_else(|| a.to_string()));
+                            let integrity_ok = s.integrity_ok && s.digest_matches;
+                            let cert_valid = format!("{:?}", s.certificate_validity) == "Valid";
+                            let chain_trusted = s.chain_trusted;
+                            let is_valid_overall = integrity_ok && cert_valid && chain_trusted;
+                            let trust_anchor = s
+                                .trust_anchor
+                                .as_deref()
+                                .map(|a| extract_cn(a).unwrap_or_else(|| a.to_string()));
 
-                    let (page, rect, reason) = widget_meta
-                        .get(&s.field_name)
-                        .cloned()
-                        .unwrap_or((None, None, None));
+                            let (page, rect, reason) = widget_meta
+                                .get(&s.field_name)
+                                .cloned()
+                                .unwrap_or((None, None, None));
 
-                    ExistingSignatureDto {
-                        field_name: s.field_name,
-                        signer_name: clean_name,
-                        signer_id,
-                        signing_time: s.signing_time,
-                        reason,
-                        page,
-                        rect,
-                        status: if is_valid_overall {
-                            "Válida".to_string()
-                        } else {
-                            "Inválida".to_string()
-                        },
-                        pades_level: pades_label,
-                        integrity_ok,
-                        cert_valid,
-                        chain_trusted,
-                        trust_anchor,
-                        timestamp_ok,
-                        is_valid_overall,
-                    }
-                })
-                .collect()
+                            ExistingSignatureDto {
+                                field_name: s.field_name,
+                                signer_name: clean_name,
+                                signer_id,
+                                signing_time: s.signing_time,
+                                reason,
+                                page,
+                                rect,
+                                status: if is_valid_overall {
+                                    "Válida".to_string()
+                                } else {
+                                    "Inválida".to_string()
+                                },
+                                pades_level: pades_label,
+                                integrity_ok,
+                                cert_valid,
+                                chain_trusted,
+                                trust_anchor,
+                                is_hacienda_atv: false,
+                                timestamp_ok,
+                                is_valid_overall,
+                            }
+                        })
+                        .collect()
+                }
+                Err(_) => Vec::new(),
+            }
         }
-        Err(_) => Vec::new(),
+        DocumentKind::Xml => verify_xml_enveloped(&bytes, &ca_pool)
+            .unwrap_or_default()
+            .into_iter()
+            .map(xades_to_dto)
+            .collect(),
+        DocumentKind::Odf => verify_odf(&bytes, &ca_pool)
+            .unwrap_or_default()
+            .into_iter()
+            .map(xades_to_dto)
+            .collect(),
+        DocumentKind::Docx | DocumentKind::Ooxml => verify_ooxml(&bytes, &ca_pool)
+            .unwrap_or_default()
+            .into_iter()
+            .map(xades_to_dto)
+            .collect(),
+        DocumentKind::Asice => verify_asice(&bytes, &ca_pool)
+            .unwrap_or_default()
+            .into_iter()
+            .map(xades_to_dto)
+            .collect(),
+        DocumentKind::Generic => Vec::new(),
     };
 
-    let bytes_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    // Only base64-encode full document bytes for visual renderers (.pdf and .docx)
+    let bytes_base64 = if matches!(kind, DocumentKind::Pdf | DocumentKind::Docx) {
+        base64::engine::general_purpose::STANDARD.encode(&bytes)
+    } else {
+        String::new()
+    };
+
+    let asice_entries = if kind == DocumentKind::Asice {
+        list_asice_payloads(&bytes).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
 
     Ok(OpenedPdfResponse {
         path: path.display().to_string(),
         file_name,
+        file_kind: kind.as_str().to_string(),
+        format_label: kind.format_label().to_string(),
+        file_size,
+        sha256_hex,
         bytes_base64,
+        asice_entries,
         existing_signatures,
     })
 }
@@ -491,7 +794,7 @@ fn is_cli_invocation(args: &[String]) -> bool {
     };
     matches!(
         first.as_str(),
-        "certs" | "sign" | "verify" | "help" | "-h" | "--help" | "-V" | "--version"
+        "certs" | "sign" | "verify" | "extract" | "help" | "-h" | "--help" | "-V" | "--version"
     )
 }
 
@@ -518,10 +821,10 @@ fn main() {
         return;
     }
 
-    // If a .pdf file was dropped onto the .exe or passed as arg 1, open it directly in the GUI
+    // If any file was dropped onto the .exe or passed as arg 1, open it directly in the GUI
     let initial_pdf = args
         .get(1)
-        .filter(|a| a.to_lowercase().ends_with(".pdf") && Path::new(a).exists())
+        .filter(|a| Path::new(a).is_file())
         .cloned();
 
     tauri::Builder::default()
@@ -537,7 +840,9 @@ fn main() {
             sign_pdf_document,
             reveal_in_explorer,
             open_in_default_viewer,
-            open_website
+            open_website,
+            extract_asice_file,
+            focus_main_window
         ])
         .run(tauri::generate_context!())
         .expect("Error al iniciar firmador-digital-cr");

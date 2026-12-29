@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Firmador Digital CR — Firma Digital de Costa Rica (PAdES-B-LTA)</title>
+  <title>Firmador Digital CR — Firma Digital Universal de Costa Rica</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" href="./favicon.ico" sizes="any" />
-  <meta name="description" content="Herramienta local y open source para firmar documentos PDF con la Firma Digital de Costa Rica (PAdES-B-LTA en un solo paso, sin Adobe ni Java)." />
+  <meta name="description" content="Herramienta local y open source para firmar documentos PDF, Word, Excel, PowerPoint, LibreOffice, XML y cualquier archivo (ASiC-E) con la Firma Digital de Costa Rica en un solo paso, sin Adobe ni Java." />
   <style>
     :root {
       --navy: #1b2432;
@@ -190,28 +190,28 @@
     <div class="container">
       <div class="pill">
         <span class="pill-dot"></span>
-        <span>v0.3.5 · PAdES-B-LTA · Validado en Agente GAUDI</span>
+        <span>v1.0.0 · PAdES · XAdES · OOXML · ASiC-E · Validado en Word y GAUDI</span>
       </div>
       <div style="display:flex;align-items:center;gap:18px;margin-bottom:18px;">
         <img src="./logo-dark.svg" alt="Firmador Digital CR" width="76" height="76" style="flex-shrink:0;" />
         <h1 style="margin-bottom:0;">Firmador Digital CR</h1>
       </div>
       <p class="subtitle">
-        Herramienta local y open source para firmar documentos PDF con la Firma Digital de Costa Rica en un solo paso, sin Adobe Acrobat y sin Java.
+        Herramienta local y open source para firmar PDF, Word, Excel, PowerPoint, LibreOffice, XML y cualquier otro archivo (ASiC-E) con la Firma Digital de Costa Rica en un solo paso, sin Adobe Acrobat y sin Java.
       </p>
       <div class="cta-row" style="margin-bottom: 10px;">
-        <a class="btn btn-primary" href="https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v0.3.5.exe">
+        <a class="btn btn-primary" href="https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v1.0.0.exe">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
-          Descargar firmador-digital-cr-v0.3.5.exe
+          Descargar firmador-digital-cr-v1.0.0.exe
         </a>
         <a class="btn btn-secondary" href="https://github.com/Endo/firmador-digital-cr">
           Código fuente en GitHub
         </a>
       </div>
       <div class="mono" style="font-size: 11px; color: #94a3b8; margin-bottom: 20px; word-break: break-all;">
-        SHA-256: 3e3c411f765a4b01c356e0aad6a8ce3790cbe5c2eb60a372799ebb3ef435363d
+        SHA-256: 51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a
       </div>
       <div class="meta-strip">
         <span>Windows 10/11 (x64)</span>
@@ -232,12 +232,12 @@
           <div class="card-body">
             <h2>Especificaciones técnicas</h2>
             <dl>
-              <div class="spec-row"><dt>Estándar</dt><dd class="mono">ETSI PAdES-B-LTA</dd></div>
+              <div class="spec-row"><dt>Formatos nativos</dt><dd class="mono">PDF, DOCX/XLSX/PPTX, ODF, XML</dd></div>
+              <div class="spec-row"><dt>Otros archivos</dt><dd class="mono">ASiC-E (.asice) + extracción</dd></div>
+              <div class="spec-row"><dt>Estándares</dt><dd class="mono">PAdES-B-LTA · XAdES-X-L / B-LTA</dd></div>
               <div class="spec-row"><dt>Estampa de tiempo</dt><dd class="mono">tsa.sinpe.fi.cr (BCCR)</dd></div>
-              <div class="spec-row"><dt>Validación</dt><dd class="ok">4/4 en verde en Agente GAUDI</dd></div>
-              <div class="spec-row"><dt>Requisitos</dt><dd>Drivers oficiales BCCR + lector USB</dd></div>
-              <div class="spec-row"><dt>Privacidad</dt><dd>100% local</dd></div>
-              <div class="spec-row"><dt>SHA-256</dt><dd class="mono" style="word-break:break-all;font-size:11px;max-width:290px;">3e3c411f765a4b01c356e0aad6a8ce3790cbe5c2eb60a372799ebb3ef435363d</dd></div>
+              <div class="spec-row"><dt>Validación</dt><dd class="ok">4/4 en verde en GAUDI y Word</dd></div>
+              <div class="spec-row"><dt>SHA-256</dt><dd class="mono" style="word-break:break-all;font-size:11px;max-width:290px;">51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a</dd></div>
             </dl>
           </div>
         </div>
@@ -250,11 +250,14 @@
           <pre><code><span class="comment"># Listar tarjetas conectadas</span>
 firmador-digital-cr.exe certs
 
-<span class="comment"># Firmar en 1 paso (PAdES-B-LTA)</span>
-firmador-digital-cr.exe sign doc.pdf --pos 50,95 --reason "Estoy aprobando este documento"
+<span class="comment"># Firmar PDF, Word, Excel, XML o cualquier archivo</span>
+firmador-digital-cr.exe sign doc.pdf --pos 50,95
+firmador-digital-cr.exe sign contrato.docx --pos 80,420
+firmador-digital-cr.exe sign foto.png <span class="comment"># -> foto.png.asice</span>
 
-<span class="comment"># Verificar firmas del PDF</span>
-firmador-digital-cr.exe verify doc_firmado.pdf</code></pre>
+<span class="comment"># Verificar firmas o extraer archivo desde .asice</span>
+firmador-digital-cr.exe verify contrato_firmado.docx
+firmador-digital-cr.exe extract foto.png.asice</code></pre>
         </div>
       </div>
 

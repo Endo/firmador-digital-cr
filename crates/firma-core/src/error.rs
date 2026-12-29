@@ -32,6 +32,12 @@ pub enum FirmaError {
     #[error("TSA timestamp error: {0}")]
     Tsa(String),
 
+    #[error("XML / XAdES error: {0}")]
+    Xml(String),
+
+    #[error("Container (OOXML / ODF / ASiC-E) error: {0}")]
+    Container(String),
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 }

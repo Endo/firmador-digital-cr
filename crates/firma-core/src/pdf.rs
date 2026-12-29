@@ -239,7 +239,7 @@ pub async fn sign_pdf_one_step(
 
 /// Extract the TSA signing certificate(s) from an RFC 3161 TimeStampToken DER and resolve their
 /// full issuer chain (`TSA SINPE v4` -> `CA POLITICA SELLADO DE TIEMPO` -> `CA RAIZ NACIONAL`).
-fn extract_tsa_chain_certs(tst_der: &[u8], ca_pool: &[(String, Vec<u8>)]) -> Vec<Certificate> {
+pub(crate) fn extract_tsa_chain_certs(tst_der: &[u8], ca_pool: &[(String, Vec<u8>)]) -> Vec<Certificate> {
     let Ok(ci) = ContentInfo::from_der(tst_der) else {
         return Vec::new();
     };

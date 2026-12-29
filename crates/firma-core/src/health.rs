@@ -7,6 +7,10 @@ use std::collections::HashSet;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
+use chrono::{DateTime, FixedOffset, Utc};
+use der::Decode;
+use x509_cert::Certificate;
+
 use crate::card::{discover_pkcs11_paths, extract_cn, list_card_certificates};
 
 /// Summary of a detected PKCS#11 driver library.
@@ -28,6 +32,9 @@ pub struct AvailableSigner {
     pub display_name: String,
     pub cedula: Option<String>,
     pub issuer: String,
+    pub valid_until: Option<String>,
+    pub is_expired: bool,
+    pub days_until_expiry: Option<i64>,
 }
 
 /// Result of the 3-step chained prerequisite check.
@@ -87,6 +94,8 @@ pub fn check_prerequisites(custom_pkcs11: Option<&str>) -> HealthStatus {
                 .trim()
                 .to_string();
             let issuer = extract_cn(&cert.issuer).unwrap_or(cert.issuer);
+            let (valid_until, is_expired, days_until_expiry) =
+                extract_cert_validity(&cert.cert_der);
             signers.push(AvailableSigner {
                 slot_index: cert.slot_index,
                 pkcs11_path: path_str.clone(),
@@ -96,6 +105,9 @@ pub fn check_prerequisites(custom_pkcs11: Option<&str>) -> HealthStatus {
                 display_name,
                 cedula,
                 issuer,
+                valid_until,
+                is_expired,
+                days_until_expiry,
             });
         }
 
@@ -143,6 +155,31 @@ fn probe_bccr_tsa() -> bool {
         return false;
     };
     TcpStream::connect_timeout(&addr, Duration::from_millis(2500)).is_ok()
+}
+
+fn extract_cert_validity(cert_der: &[u8]) -> (Option<String>, bool, Option<i64>) {
+    let Ok(parsed) = Certificate::from_der(cert_der) else {
+        return (None, false, None);
+    };
+    let nb = parsed
+        .tbs_certificate
+        .validity
+        .not_before
+        .to_unix_duration()
+        .as_secs() as i64;
+    let na = parsed
+        .tbs_certificate
+        .validity
+        .not_after
+        .to_unix_duration()
+        .as_secs() as i64;
+    let now = Utc::now().timestamp();
+    let is_expired = now > na || now < nb;
+    let days_left = (na - now) / 86_400;
+    let cr_offset = FixedOffset::west_opt(6 * 3600).unwrap();
+    let formatted = DateTime::from_timestamp(na, 0)
+        .map(|dt| dt.with_timezone(&cr_offset).format("%d/%m/%Y").to_string());
+    (formatted, is_expired, Some(days_left))
 }
 
 fn extract_serial_number(dn: &str) -> Option<String> {

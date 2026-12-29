@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { renderAsync as renderDocxAsync } from "docx-preview";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -22,6 +23,9 @@ interface AvailableSigner {
   display_name: string;
   cedula: string | null;
   issuer: string;
+  valid_until: string | null;
+  is_expired: boolean;
+  days_until_expiry: number | null;
 }
 
 interface HealthStatus {
@@ -49,6 +53,7 @@ interface ExistingSignature {
   cert_valid: boolean;
   chain_trusted: boolean;
   trust_anchor: string | null;
+  is_hacienda_atv: boolean;
   timestamp_ok: boolean;
   is_valid_overall: boolean;
 }
@@ -56,7 +61,12 @@ interface ExistingSignature {
 interface OpenedPdfResponse {
   path: string;
   file_name: string;
+  file_kind: string;
+  format_label: string;
+  file_size: number;
+  sha256_hex: string;
   bytes_base64: string;
+  asice_entries: string[];
   existing_signatures: ExistingSignature[];
 }
 
@@ -99,9 +109,23 @@ const GAUDI_REASONS = [
 ];
 
 // ---------- State ----------
+interface DocxFloatingStamp {
+  sectionIndex: number;
+  anchorParagraphIndex: number;
+  xCss: number; // unscaled CSS px relative to section.docx left
+  yCss: number; // unscaled CSS px relative to section.docx top
+}
+
 let health: HealthStatus | null = null;
 let activeSignerKey: string | null = null;
 let loadedPdfPath: string | null = null;
+let loadedFileKind = "pdf";
+let loadedFormatLabel = "PAdES-B-LTA (PDF nativo)";
+let docxFloatingStamp: DocxFloatingStamp | null = null;
+let docxSections: HTMLElement[] = [];
+let docxSectionFirstPIndex: number[] = [];
+let docxWarnConfirmed = false;
+let docxScaleHost: HTMLDivElement | null = null;
 let lastSignedPath: string | null = null;
 let existingSignatures: ExistingSignature[] = [];
 let renderedPages: RenderedPageMeta[] = [];
@@ -152,6 +176,7 @@ const openPdfBtn = document.getElementById("openPdfBtn") as HTMLButtonElement;
 const dropzoneBtn = document.getElementById("dropzoneBtn") as HTMLButtonElement;
 const loadedDocMeta = document.getElementById("loadedDocMeta") as HTMLDivElement;
 const docFileName = document.getElementById("docFileName") as HTMLSpanElement;
+const viewerControls = document.getElementById("viewerControls") as HTMLDivElement;
 const topPageIndicator = document.getElementById("topPageIndicator") as HTMLSpanElement;
 const zoomOutBtn = document.getElementById("zoomOutBtn") as HTMLButtonElement;
 const zoomResetBtn = document.getElementById("zoomResetBtn") as HTMLButtonElement;
@@ -160,9 +185,16 @@ const sigCountPill = document.getElementById("sigCountPill") as HTMLButtonElemen
 const sigCountText = document.getElementById("sigCountText") as HTMLSpanElement;
 
 const signerPickerWrap = document.getElementById("signerPickerWrap") as HTMLDivElement;
+const signerLoadingView = document.getElementById("signerLoadingView") as HTMLDivElement;
+const signerLoadedView = document.getElementById("signerLoadedView") as HTMLDivElement;
 const signerPickerBtn = document.getElementById("signerPickerBtn") as HTMLButtonElement;
-const signerBtnName = document.getElementById("signerBtnName") as HTMLDivElement;
+const signerHeaderLabel = document.getElementById("signerHeaderLabel") as HTMLSpanElement;
+const signerStatusBadge = document.getElementById("signerStatusBadge") as HTMLSpanElement;
+const signerBtnName = document.getElementById("signerBtnName") as HTMLSpanElement;
+const signerCedulaInline = document.getElementById("signerCedulaInline") as HTMLSpanElement;
 const signerChevron = document.getElementById("signerChevron") as unknown as SVGElement;
+const signerInfoBtn = document.getElementById("signerInfoBtn") as HTMLButtonElement;
+const certInfoPopover = document.getElementById("certInfoPopover") as HTMLDivElement;
 const signerMenu = document.getElementById("signerMenu") as HTMLDivElement;
 const signerOptions = document.getElementById("signerOptions") as HTMLDivElement;
 
@@ -200,6 +232,10 @@ const closeValidationFooterBtn = document.getElementById("closeValidationFooterB
 const sigPopover = document.getElementById("sigPopover") as HTMLDivElement;
 const sigPopoverContent = document.getElementById("sigPopoverContent") as HTMLDivElement;
 const closeSigPopoverBtn = document.getElementById("closeSigPopoverBtn") as HTMLButtonElement;
+const docxWarnModal = document.getElementById("docxWarnModal") as HTMLDivElement;
+const docxWarnBackdrop = document.getElementById("docxWarnBackdrop") as HTMLDivElement;
+const docxWarnCancelBtn = document.getElementById("docxWarnCancelBtn") as HTMLButtonElement;
+const docxWarnContinueBtn = document.getElementById("docxWarnContinueBtn") as HTMLButtonElement;
 
 const reasonComboWrap = document.getElementById("reasonComboWrap") as HTMLDivElement;
 const reasonField = document.getElementById("reasonField") as HTMLInputElement;
@@ -222,6 +258,9 @@ const drawerSignerName = document.getElementById("drawerSignerName") as HTMLSpan
 const drawerSignerId = document.getElementById("drawerSignerId") as HTMLSpanElement;
 const drawerPosSummary = document.getElementById("drawerPosSummary") as HTMLSpanElement;
 const drawerPinInput = document.getElementById("drawerPinInput") as HTMLInputElement;
+const togglePinVisBtn = document.getElementById("togglePinVisBtn") as HTMLButtonElement;
+const pinEyeOpen = document.getElementById("pinEyeOpen") as unknown as SVGElement;
+const pinEyeOff = document.getElementById("pinEyeOff") as unknown as SVGElement;
 const pinError = document.getElementById("pinError") as HTMLParagraphElement;
 const verticalSpine = document.getElementById("verticalSpine") as HTMLDivElement;
 
@@ -388,6 +427,12 @@ function renderHealthSkeleton() {
   gutterRetryBtn.style.display = "none";
   recoveryCard.classList.add("hidden");
 
+  // Show clean animated "Buscando certificado..." state in header
+  signerLoadingView.style.display = "flex";
+  signerLoadedView.style.display = "none";
+  signerLoadedView.classList.remove("opacity-100");
+  signerLoadedView.classList.add("opacity-0");
+
   const labels = ["Drivers", "Lector USB", "Conexión BCCR"];
   verticalPrereqSpine.innerHTML = labels
     .map((label, i) => {
@@ -474,7 +519,7 @@ async function refreshHealth() {
       }
     }
 
-    await sleep(140);
+    await sleep(450);
     if (seq !== healthCheckSeq) return;
     applyHealthFinalState(health);
   } catch (err) {
@@ -508,13 +553,65 @@ async function silentPollHealth() {
   }
 }
 
+function renderCertInfoPopover(cur: AvailableSigner) {
+  const expiringSoon = !cur.is_expired && cur.days_until_expiry !== null && cur.days_until_expiry <= 30;
+  const expText = cur.valid_until
+    ? cur.is_expired
+      ? `Venció el ${cur.valid_until}`
+      : `Válido hasta el ${cur.valid_until}`
+    : "No disponible";
+  const expColor = cur.is_expired
+    ? "text-rose-600 font-semibold"
+    : expiringSoon
+      ? "text-amber-700 font-semibold"
+      : "text-slate-800";
+
+  certInfoPopover.innerHTML = `
+    <div class="pb-3 border-b border-slate-100">
+      <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Certificado de Firma Digital</div>
+      <div class="text-xs font-bold text-slate-950 mt-0.5 truncate">${escapeHtml(cur.display_name)}</div>
+    </div>
+    <div class="py-3 space-y-2 text-[11.5px]">
+      ${cur.cedula ? `<div class="flex justify-between gap-3"><span class="text-slate-500">Identificación</span><span class="font-mono font-medium text-slate-900">${escapeHtml(cur.cedula)}</span></div>` : ""}
+      <div class="flex justify-between gap-3"><span class="text-slate-500 shrink-0">Autoridad emisora</span><span class="text-slate-800 text-right">${escapeHtml(cur.issuer)}</span></div>
+      <div class="flex justify-between gap-3"><span class="text-slate-500">Vigencia</span><span class="font-mono ${expColor}">${escapeHtml(expText)}</span></div>
+      <div class="flex justify-between gap-3"><span class="text-slate-500">Controlador</span><span class="font-mono text-slate-600">${escapeHtml(cur.driver_name)}</span></div>
+    </div>
+    <div class="pt-2 border-t border-slate-100 text-[10.5px] text-slate-400">
+      Certificado de Firma Digital · BCCR Costa Rica
+    </div>`;
+}
+
 function renderSignerUI() {
   const cur = getActiveSigner();
   const signers = health?.signers ?? [];
   const multiple = signers.length > 1;
+  const wasLoading = signerLoadingView.style.display !== "none";
+
+  signerLoadingView.style.display = "none";
+  signerLoadedView.style.display = "flex";
+  if (wasLoading) {
+    signerLoadedView.classList.remove("opacity-100");
+    signerLoadedView.classList.add("opacity-0");
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        signerLoadedView.classList.remove("opacity-0");
+        signerLoadedView.classList.add("opacity-100");
+      });
+    });
+  } else {
+    signerLoadedView.classList.remove("opacity-0");
+    signerLoadedView.classList.add("opacity-100");
+  }
 
   if (!cur) {
-    signerBtnName.textContent = "Sin tarjeta";
+    signerHeaderLabel.textContent = "Identidad de firma";
+    signerStatusBadge.style.display = "none";
+    signerBtnName.textContent = "Sin certificado detectado";
+    signerBtnName.className = "text-[12px] font-semibold tracking-tight text-slate-500 truncate";
+    signerCedulaInline.style.display = "none";
+    signerInfoBtn.style.display = "none";
+    certInfoPopover.classList.add("hidden");
     signerChevron.classList.add("hidden");
     signerPickerBtn.disabled = true;
     signerPickerBtn.classList.remove("cursor-pointer");
@@ -522,7 +619,37 @@ function renderSignerUI() {
     return;
   }
 
+  const expiringSoon = !cur.is_expired && cur.days_until_expiry !== null && cur.days_until_expiry <= 30;
+
+  if (cur.is_expired) {
+    signerStatusBadge.className =
+      "inline-flex items-center text-[10px] font-semibold px-2 py-[1px] rounded-full border shrink-0 bg-rose-50 text-rose-700 border-rose-200/90";
+    signerStatusBadge.textContent = "Certificado vencido";
+  } else if (expiringSoon) {
+    signerStatusBadge.className =
+      "inline-flex items-center text-[10px] font-semibold px-2 py-[1px] rounded-full border shrink-0 bg-amber-50 text-amber-700 border-amber-200/90";
+    signerStatusBadge.textContent = "Próximo a vencer";
+  } else {
+    signerStatusBadge.className =
+      "inline-flex items-center text-[10px] font-semibold px-2 py-[1px] rounded-full border shrink-0 bg-emerald-50 text-emerald-700 border-emerald-200/80";
+    signerStatusBadge.textContent = "Certificado válido";
+  }
+  signerStatusBadge.style.display = "inline-flex";
+
+  signerHeaderLabel.textContent = "Identidad de firma";
   signerBtnName.textContent = cur.display_name;
+  signerBtnName.className = "text-[12.5px] font-bold tracking-tight text-slate-950 truncate";
+
+  if (cur.cedula) {
+    signerCedulaInline.textContent = cur.cedula;
+    signerCedulaInline.style.display = "inline";
+  } else {
+    signerCedulaInline.style.display = "none";
+  }
+
+  signerInfoBtn.style.display = "flex";
+  renderCertInfoPopover(cur);
+
   signerChevron.classList.toggle("hidden", !multiple);
   signerPickerBtn.disabled = !multiple;
   signerPickerBtn.classList.toggle("cursor-pointer", multiple);
@@ -535,11 +662,17 @@ function renderSignerUI() {
       .map((s) => {
         const key = signerKeyOf(s);
         const isCur = key === curKey;
+        const expTxt = s.valid_until
+          ? s.is_expired
+            ? ` · Venció ${s.valid_until}`
+            : ` · Vence ${s.valid_until}`
+          : "";
         return `
           <button data-signer-key="${escapeHtml(key)}" class="signer-opt focus-ring w-full text-left px-3 py-2.5 rounded-[10px] flex items-center justify-between gap-2 transition cursor-pointer ${isCur ? "border-l-[3px]" : "hover:bg-slate-100"}" style="${isCur ? "background: var(--navy-soft); border-left-color: var(--navy);" : ""}">
             <div class="min-w-0">
               <div class="text-xs font-semibold truncate text-slate-900">${escapeHtml(s.display_name)}</div>
-              <div class="text-[11px] font-mono text-slate-500 truncate">${escapeHtml(s.cedula ?? s.token_label)} · ${escapeHtml(s.driver_name)}</div>
+              <div class="text-[11px] font-mono text-slate-500 truncate">${escapeHtml(s.cedula ?? s.token_label)}${escapeHtml(expTxt)}</div>
+              <div class="text-[10px] text-slate-400 truncate">${escapeHtml(s.issuer)}</div>
             </div>
             ${isCur ? `<span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full text-white" style="background: var(--navy);">✓ Actual</span>` : ""}
           </button>`;
@@ -570,13 +703,236 @@ async function openPdfByPath(path: string) {
   await loadOpenedPdf(opened);
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function renderCrispDocxStampPngBase64(signerName: string, dateStr: string, reason: string): string {
+  // 2x Retina canvas matching 192pt x 58pt (256x77 CSS px -> 768x231 @ 3x for razor-sharp Word print quality)
+  const scale = 3;
+  const w = 256;
+  const h = 77;
+  const canvas = document.createElement("canvas");
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(scale, scale);
+
+  // Crisp white card with subtle slate border + dark navy left accent bar
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+  ctx.fillStyle = "#1e293b";
+  ctx.fillRect(0, 0, 4, h);
+
+  // Clean Segoe UI typography matching the live preview 1:1
+  ctx.fillStyle = "#64748b";
+  ctx.font = '600 8px "Segoe UI", -apple-system, sans-serif';
+  ctx.fillText("FIRMADO DIGITALMENTE POR", 14, 20);
+
+  ctx.fillStyle = "#0f172a";
+  ctx.font = '700 11.5px "Segoe UI", -apple-system, sans-serif';
+  ctx.fillText(signerName, 14, 38, w - 24);
+
+  ctx.fillStyle = "#475569";
+  ctx.font = '500 9.5px "Consolas", "Segoe UI", monospace';
+  ctx.fillText(dateStr, 14, 54, w - 24);
+
+  if (reason) {
+    ctx.fillStyle = "#64748b";
+    ctx.font = '400 8.5px "Segoe UI", -apple-system, sans-serif';
+    ctx.fillText(`Razón: ${reason}`, 14, 68, w - 24);
+  }
+
+  const dataUrl = canvas.toDataURL("image/png");
+  return dataUrl.replace(/^data:image\/png;base64,/, "");
+}
+
+function renderDocxVisualStamp() {
+  document.querySelectorAll(".docx-visual-stamp").forEach((n) => n.remove());
+  if (loadedFileKind !== "docx" || !docxFloatingStamp) {
+    updateSignButtonState();
+    return;
+  }
+  const sec = docxSections[docxFloatingStamp.sectionIndex];
+  if (!sec) {
+    updateSignButtonState();
+    return;
+  }
+  const signer = getActiveSigner();
+  const cn = signer?.cn ?? "FIRMA DIGITAL";
+  const reason = sanitizeReason(reasonField.value);
+  const dateStr = formatNowCR();
+  const st = docxFloatingStamp;
+
+  // 192pt x 58pt = 256px x 77px at CSS 96dpi
+  const stampW = 256;
+  const stampH = 77;
+
+  const stampEl = document.createElement("div");
+  stampEl.className = "docx-visual-stamp absolute z-20 cursor-grab active:cursor-grabbing select-none";
+  stampEl.style.left = `${st.xCss}px`;
+  stampEl.style.top = `${st.yCss}px`;
+  stampEl.innerHTML = `
+    <div style="width:${stampW}px; min-height:${stampH}px;" class="relative flex items-center gap-2 border border-slate-300 border-l-4 border-l-slate-800 rounded-[3px] bg-white/95 px-3 py-2 shadow-md">
+      <div class="leading-tight text-left min-w-0">
+        <div class="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">Firmado digitalmente por</div>
+        <div class="text-[11px] font-bold text-slate-950 truncate mt-0.5">${escapeHtml(cn)}</div>
+        <div class="text-[9.5px] font-mono text-slate-600 mt-0.5">${dateStr}</div>
+        ${reason ? `<div class="text-[9px] text-slate-500 truncate mt-0.5">Razón: ${escapeHtml(reason)}</div>` : ""}
+      </div>
+      <button type="button" title="Quitar sello visual" class="docx-del-stamp focus-ring absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold flex items-center justify-center shadow cursor-pointer">✕</button>
+    </div>`;
+
+  const delBtn = stampEl.querySelector<HTMLButtonElement>(".docx-del-stamp")!;
+  delBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+  delBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    docxFloatingStamp = null;
+    renderDocxVisualStamp();
+  });
+
+  // Smooth free drag anywhere on the Word page (zero text reflow!)
+  stampEl.addEventListener("mousedown", (e) => {
+    if ((e.target as HTMLElement).closest(".docx-del-stamp")) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const secRect = sec.getBoundingClientRect();
+    const elRect = stampEl.getBoundingClientRect();
+    const offsetX = (e.clientX - elRect.left) / zoomLevel;
+    const offsetY = (e.clientY - elRect.top) / zoomLevel;
+    const maxW = Math.max(8, sec.offsetWidth - stampW - 8);
+    const maxH = Math.max(8, sec.offsetHeight - stampH - 8);
+
+    const onMove = (ev: MouseEvent) => {
+      const nextX = (ev.clientX - secRect.left) / zoomLevel - offsetX;
+      const nextY = (ev.clientY - secRect.top) / zoomLevel - offsetY;
+      st.xCss = Math.round(Math.max(8, Math.min(maxW, nextX)));
+      st.yCss = Math.round(Math.max(8, Math.min(maxH, nextY)));
+      stampEl.style.left = `${st.xCss}px`;
+      stampEl.style.top = `${st.yCss}px`;
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
+
+  stampEl.addEventListener("click", (e) => e.stopPropagation());
+  sec.appendChild(stampEl);
+  updateSignButtonState();
+}
+
+function renderUniversalSummaryCard(opened: OpenedPdfResponse) {
+  const ext = opened.file_name.includes(".")
+    ? opened.file_name.split(".").pop()!.toUpperCase().slice(0, 6)
+    : "FILE";
+  const isAsiceOutput = opened.file_kind === "generic" || opened.file_kind === "asice";
+  const note =
+    opened.file_kind === "generic"
+      ? `Este tipo de archivo se firmará dentro de un contenedor oficial <strong>ASiC-E (.asice)</strong> con XAdES-B-LTA y estampa de tiempo del BCCR, preservando el archivo original intacto.`
+      : opened.file_kind === "asice"
+        ? `Contenedor oficial <strong>ASiC-E</strong>. Al firmar se agregará una nueva firma XAdES-B-LTA preservando todas las firmas previas.`
+        : `Firma nativa <strong>${escapeHtml(opened.format_label)}</strong> con estampa de tiempo del BCCR, compatible con Agente GAUDI y Firmador Libre.`;
+
+  const asiceExtractHtml =
+    opened.file_kind === "asice" && opened.asice_entries.length > 0
+      ? `<div class="rounded-[12px] border border-slate-200/90 bg-slate-50/70 p-3.5 space-y-2">
+           <div class="text-[10.5px] uppercase tracking-wider font-semibold text-slate-400">Contenido del contenedor ASiC-E</div>
+           <div class="space-y-2">
+             ${opened.asice_entries
+               .map(
+                 (entry) => `
+               <div class="flex items-center justify-between gap-3 bg-white border border-slate-200/80 rounded-[9px] px-3 py-2">
+                 <span class="text-xs font-medium text-slate-800 truncate">${escapeHtml(entry)}</span>
+                 <button type="button" data-extract-entry="${escapeHtml(entry)}" class="extract-asice-btn focus-ring tactile-btn btn-surface h-7 px-3 rounded-[7px] text-[11px] font-semibold text-slate-700 shrink-0 cursor-pointer">Extraer archivo</button>
+               </div>`
+               )
+               .join("")}
+           </div>
+         </div>`
+      : "";
+
+  pagesContainer.innerHTML = `
+    <div class="my-auto w-full max-w-[540px] rounded-[18px] border border-slate-200/90 bg-white p-7 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.14)] space-y-5">
+      <div class="flex items-start gap-4">
+        <div class="w-14 h-14 rounded-[14px] flex items-center justify-center font-mono text-xs font-bold tracking-wider text-white shrink-0 shadow-sm" style="background: var(--navy);">
+          .${escapeHtml(ext)}
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="text-base font-semibold tracking-tight text-slate-900 break-words">${escapeHtml(opened.file_name)}</div>
+          <div class="flex flex-wrap items-center gap-2 mt-1.5">
+            <span class="text-[11px] font-mono text-slate-500">${formatFileSize(opened.file_size)}</span>
+            <span class="text-slate-300">·</span>
+            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+              isAsiceOutput
+                ? "bg-slate-100 text-slate-700 border border-slate-200"
+                : "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+            }">${escapeHtml(opened.format_label)}</span>
+          </div>
+        </div>
+      </div>
+
+      ${asiceExtractHtml}
+
+      <div class="rounded-[12px] border border-slate-200/80 bg-slate-50/80 p-3.5 space-y-1.5">
+        <div class="text-[10.5px] uppercase tracking-wider font-semibold text-slate-400">Huella criptográfica SHA-256</div>
+        <div class="text-[11px] font-mono text-slate-700 break-all select-all leading-relaxed">${escapeHtml(opened.sha256_hex)}</div>
+      </div>
+
+      <p class="text-xs text-slate-600 leading-relaxed">${note}</p>
+    </div>`;
+
+  pagesContainer.querySelectorAll<HTMLButtonElement>(".extract-asice-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const entry = btn.dataset.extractEntry;
+      if (!entry || !loadedPdfPath) return;
+      try {
+        const saved = await invoke<string | null>("extract_asice_file", {
+          asicePath: loadedPdfPath,
+          entryName: entry,
+        });
+        if (saved) {
+          btn.textContent = "✓ Extraído";
+          setTimeout(() => {
+            btn.textContent = "Extraer archivo";
+          }, 2200);
+        }
+      } catch (err) {
+        console.error("Extract ASiC-E error:", err);
+      }
+    });
+  });
+}
+
 async function loadOpenedPdf(opened: OpenedPdfResponse) {
   loadedPdfPath = opened.path;
+  loadedFileKind = opened.file_kind;
+  loadedFormatLabel = opened.format_label;
   existingSignatures = opened.existing_signatures;
   pendingStamps = [];
   undoStack = [];
   redoStack = [];
   selectedStampId = null;
+  docxFloatingStamp = null;
+  docxSections = [];
+  docxSectionFirstPIndex = [];
+  docxWarnConfirmed = false;
+  docxScaleHost = null;
+  currentPdfDoc = null;
+  renderedPages = [];
+  closeValidationModal();
+  closeDrawer();
+  closeDocxWarnModal();
+  closeSigPopover();
+  certInfoPopover.classList.add("hidden");
+  signerMenu.classList.add("hidden");
   doneBannerWrap.classList.remove("open");
 
   // Update header metadata
@@ -585,35 +941,133 @@ async function loadOpenedPdf(opened: OpenedPdfResponse) {
   emptyDropzone.classList.add("hidden");
   pagesContainer.classList.remove("hidden");
   bottomActionBar.classList.remove("hidden");
-  rightDocTrack.classList.remove("invisible");
 
   updateExistingSigPill();
-
-  // Decode base64 bytes for pdf.js
-  const binary = atob(opened.bytes_base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-
-  const pdfDoc = await pdfjsLib.getDocument({
-    data: bytes,
-    isEvalSupported: false, // Security: disable PDF JavaScript eval
-  }).promise;
-
-  currentPdfDoc = pdfDoc;
-  zoomLevel = 1.0;
-  const safeAvail = pdfScrollViewport.clientWidth >= 1024
-    ? pdfScrollViewport.clientWidth - 432
-    : pdfScrollViewport.clientWidth - 96;
-  basePageWidth = Math.min(840, Math.max(460, safeAvail));
-  zoomResetBtn.textContent = "100%";
   setStampMode(false);
-  await renderPdfPages();
+
+  if (opened.file_kind === "pdf") {
+    viewerControls.style.display = "flex";
+    addStampModeBtn.style.display = "inline-flex";
+    rightDocTrack.classList.remove("invisible");
+
+    const binary = atob(opened.bytes_base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
+    const pdfDoc = await pdfjsLib.getDocument({
+      data: bytes,
+      isEvalSupported: false,
+    }).promise;
+
+    currentPdfDoc = pdfDoc;
+    zoomLevel = 1.0;
+    const safeAvail = pdfScrollViewport.clientWidth >= 1024
+      ? pdfScrollViewport.clientWidth - 432
+      : pdfScrollViewport.clientWidth - 96;
+    basePageWidth = Math.min(840, Math.max(460, safeAvail));
+    zoomResetBtn.textContent = "100%";
+    await renderPdfPages();
+  } else if (opened.file_kind === "docx") {
+    viewerControls.style.display = "flex";
+    addStampModeBtn.style.display = "inline-flex";
+    rightDocTrack.classList.add("invisible");
+    topPageIndicator.textContent = "Word";
+    zoomLevel = 1.0;
+    zoomResetBtn.textContent = "100%";
+
+    const binary = atob(opened.bytes_base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
+    pagesContainer.innerHTML = "";
+    const host = document.createElement("div");
+    host.className = "docx-host origin-top transition-transform duration-150";
+    pagesContainer.appendChild(host);
+    docxScaleHost = host;
+
+    await renderDocxAsync(bytes, host, undefined, {
+      inWrapper: true,
+      ignoreWidth: false,
+      ignoreHeight: false,
+      breakPages: true,
+    });
+
+    // Wire floating stamp ghost + click-to-place on each rendered Word page (<section class="docx">)
+    docxSections = Array.from(host.querySelectorAll<HTMLElement>("section.docx"));
+    docxSectionFirstPIndex = [];
+    let runningPCount = 0;
+    const stampW = 256;
+    const stampH = 77;
+
+    docxSections.forEach((sec, secIdx) => {
+      docxSectionFirstPIndex.push(runningPCount);
+      const pInSec = sec.querySelectorAll("article > p").length;
+      runningPCount += pInSec;
+
+      const ghost = document.createElement("div");
+      ghost.className = "docx-page-ghost hidden absolute pointer-events-none opacity-55 border border-dashed rounded-[3px] z-10";
+      ghost.style.width = `${stampW}px`;
+      ghost.style.height = `${stampH}px`;
+      ghost.style.borderColor = "var(--navy)";
+      ghost.style.background = "var(--navy-soft)";
+      sec.appendChild(ghost);
+
+      sec.addEventListener("mousemove", (e) => {
+        if (!stampMode || (e.target as HTMLElement).closest(".docx-visual-stamp")) {
+          ghost.classList.add("hidden");
+          return;
+        }
+        const r = sec.getBoundingClientRect();
+        const x = (e.clientX - r.left) / zoomLevel - stampW / 2;
+        const y = (e.clientY - r.top) / zoomLevel - stampH / 2;
+        ghost.style.left = `${Math.max(8, Math.min(sec.offsetWidth - stampW - 8, x))}px`;
+        ghost.style.top = `${Math.max(8, Math.min(sec.offsetHeight - stampH - 8, y))}px`;
+        ghost.classList.remove("hidden");
+      });
+
+      sec.addEventListener("mouseleave", () => ghost.classList.add("hidden"));
+
+      sec.addEventListener("click", (e) => {
+        if (!stampMode || (e.target as HTMLElement).closest(".docx-visual-stamp")) return;
+        e.stopPropagation();
+        const r = sec.getBoundingClientRect();
+        const x = (e.clientX - r.left) / zoomLevel - stampW / 2;
+        const y = (e.clientY - r.top) / zoomLevel - stampH / 2;
+        docxFloatingStamp = {
+          sectionIndex: secIdx,
+          anchorParagraphIndex: docxSectionFirstPIndex[secIdx] ?? 0,
+          xCss: Math.round(Math.max(8, Math.min(sec.offsetWidth - stampW - 8, x))),
+          yCss: Math.round(Math.max(8, Math.min(sec.offsetHeight - stampH - 8, y))),
+        };
+        ghost.classList.add("hidden");
+        setStampMode(false);
+        renderDocxVisualStamp();
+      });
+    });
+
+    updateSignButtonState();
+  } else {
+    viewerControls.style.display = "none";
+    addStampModeBtn.style.display = "none";
+    rightDocTrack.classList.add("invisible");
+    renderUniversalSummaryCard(opened);
+    updateSignButtonState();
+  }
 }
 
 function setZoom(nextZoom: number, immediate = false) {
-  if (!currentPdfDoc) return;
+  if (!currentPdfDoc && loadedFileKind !== "docx") return;
   const clamped = Math.round(Math.max(0.5, Math.min(2.5, nextZoom)) * 100) / 100;
   if (clamped === zoomLevel) return;
+
+  if (loadedFileKind === "docx") {
+    zoomLevel = clamped;
+    zoomResetBtn.textContent = `${Math.round(zoomLevel * 100)}%`;
+    if (docxScaleHost) {
+      docxScaleHost.style.transform = `scale(${zoomLevel})`;
+    }
+    return;
+  }
 
   const ratio = clamped / zoomLevel;
   zoomLevel = clamped;
@@ -917,10 +1371,16 @@ function updateSignButtonState() {
 function setStampMode(active: boolean) {
   stampMode = active;
   addStampModeBtn.setAttribute("aria-pressed", String(stampMode));
-  addStampModeLabel.textContent = stampMode ? "Agregando sello…" : "Agregar sello de firma en página";
+  addStampModeLabel.textContent = stampMode
+    ? "Haga clic para agregar firma…"
+    : "Agregar sello de firma en página";
   addStampModeBtn.style.borderColor = stampMode ? "var(--navy)" : "";
   addStampModeBtn.style.background = stampMode ? "var(--navy-soft)" : "";
   addStampModeBtn.style.color = stampMode ? "var(--navy)" : "";
+  pagesContainer.classList.toggle("docx-placement-active", stampMode && loadedFileKind === "docx");
+  if (!stampMode) {
+    document.querySelectorAll(".docx-page-ghost").forEach((g) => g.classList.add("hidden"));
+  }
   renderedPages.forEach((p) => {
     p.el.style.cursor = stampMode ? "crosshair" : "default";
     if (!stampMode) {
@@ -1053,23 +1513,41 @@ function showDrawer(view: "pin" | "progress") {
   modalProgressView.classList.toggle("hidden", view !== "progress");
   signModal.classList.remove("hidden");
 }
+function setPinVisible(visible: boolean) {
+  drawerPinInput.type = visible ? "text" : "password";
+  pinEyeOpen.classList.toggle("hidden", visible);
+  pinEyeOff.classList.toggle("hidden", !visible);
+  togglePinVisBtn.title = visible ? "Ocultar PIN" : "Mostrar PIN";
+}
+
 function closeDrawer() {
   signModal.classList.add("hidden");
   reasonMenu.classList.add("hidden");
+  setPinVisible(false);
 }
 
 function openPinDrawer() {
   if (signCta.disabled) return;
   const signer = getActiveSigner();
   if (!signer) return;
-  modalDocName.textContent = docFileName.textContent || "documento.pdf";
+  modalDocName.textContent = docFileName.textContent || "documento";
   drawerSignerName.textContent = signer.display_name;
   drawerSignerId.textContent = signer.cedula ?? signer.token_label;
-  drawerPosSummary.textContent =
-    pendingStamps.length === 0
-      ? "Sin firma visible (oculta)"
-      : `${pendingStamps.length} ${pendingStamps.length === 1 ? "firma visible en página" : "firmas visibles en página"}`;
+  if (loadedFileKind === "pdf") {
+    drawerPosSummary.textContent =
+      pendingStamps.length === 0
+        ? "Sin firma visible (oculta)"
+        : `${pendingStamps.length} ${pendingStamps.length === 1 ? "firma visible en página" : "firmas visibles en página"}`;
+  } else if (loadedFileKind === "docx") {
+    drawerPosSummary.textContent =
+      docxFloatingStamp !== null
+        ? "1 sello visual en documento Word"
+        : "Firma nativa oculta (OOXML)";
+  } else {
+    drawerPosSummary.textContent = loadedFormatLabel;
+  }
   drawerPinInput.value = "";
+  setPinVisible(false);
   pinError.classList.add("hidden");
   showDrawer("pin");
   // Auto-focus Razón field when modal opens (Tab moves straight to PIN)
@@ -1080,9 +1558,14 @@ function openValidationModal() {
   validationDocName.textContent = docFileName.textContent || "documento.pdf";
 
   const allValid = existingSignatures.length > 0 && existingSignatures.every((s) => s.is_valid_overall);
+  const allValidOrAtv =
+    existingSignatures.length > 0 &&
+    existingSignatures.every((s) => s.is_valid_overall || (s.integrity_ok && s.cert_valid && s.is_hacienda_atv));
   validationOverallBadge.className = allValid
-    ? "text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700"
-    : "text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700";
+    ? "text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+    : allValidOrAtv
+      ? "text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+      : "text-[11px] font-semibold px-2.5 py-1 rounded-full bg-rose-50 text-rose-600 border border-rose-200/80";
   validationOverallBadge.textContent =
     existingSignatures.length === 0
       ? "Sin firmas"
@@ -1090,18 +1573,27 @@ function openValidationModal() {
         ? existingSignatures.length === 1
           ? "Firma válida"
           : `${existingSignatures.length} firmas válidas`
-        : "Requiere revisión";
+        : allValidOrAtv
+          ? "Firma ATV (Hacienda)"
+          : "Requiere revisión";
 
-  const checkRow = (ok: boolean, label: string, detail: string) => `
+  const checkRow = (state: "ok" | "fail" | "neutral", label: string, detail: string) => {
+    const iconCls =
+      state === "ok"
+        ? "bg-emerald-600 text-white"
+        : state === "neutral"
+          ? "bg-slate-200 text-slate-600"
+          : "bg-rose-600 text-white";
+    const iconChar = state === "ok" ? "✓" : state === "neutral" ? "i" : "!";
+    return `
     <div class="flex items-start gap-3 py-2 border-b border-slate-100 last:border-b-0">
-      <span class="w-5 h-5 rounded-full shrink-0 mt-0.5 flex items-center justify-center text-[11px] font-bold ${
-        ok ? "bg-emerald-600 text-white" : "bg-amber-500 text-white"
-      }">${ok ? "✓" : "!"}</span>
+      <span class="w-5 h-5 rounded-full shrink-0 mt-0.5 flex items-center justify-center text-[11px] font-bold ${iconCls}">${iconChar}</span>
       <div class="min-w-0 leading-snug">
         <div class="text-xs font-semibold text-slate-900">${label}</div>
         <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(detail)}</div>
       </div>
     </div>`;
+  };
 
   if (existingSignatures.length === 0) {
     validationModalBody.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">Este documento no contiene firmas digitales.</p>`;
@@ -1120,37 +1612,41 @@ function openValidationModal() {
           <span class="shrink-0 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
             s.is_valid_overall
               ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-              : "bg-amber-50 border-amber-200 text-amber-700"
+              : s.integrity_ok && s.cert_valid && s.is_hacienda_atv
+                ? "bg-slate-100 border-slate-200 text-slate-700"
+                : "bg-rose-50 border-rose-200 text-rose-600"
           }">${escapeHtml(s.pades_level)}</span>
         </div>
         <div class="px-4 py-1.5">
           ${checkRow(
-            s.integrity_ok,
+            s.integrity_ok ? "ok" : "fail",
             "Integridad del documento",
             s.integrity_ok
               ? "El documento no ha sido modificado después de la firma."
               : "Se detectaron alteraciones o problemas de integridad."
           )}
           ${checkRow(
-            s.cert_valid,
+            s.cert_valid ? "ok" : "fail",
             "Vigencia del certificado",
             s.cert_valid
               ? "El certificado estaba vigente al momento de firmar."
               : "El certificado se encontraba vencido o no válido."
           )}
           ${checkRow(
-            s.chain_trusted,
+            s.chain_trusted ? "ok" : s.is_hacienda_atv ? "neutral" : "fail",
             "Cadena de confianza (BCCR)",
             s.chain_trusted
               ? `Verificado bajo ${s.trust_anchor ?? "CA Raíz Nacional - Costa Rica"}.`
-              : "No se pudo verificar la cadena hasta la CA Raíz Nacional."
+              : s.is_hacienda_atv
+                ? "Llave criptográfica emitida por el Ministerio de Hacienda (DGT / ATV), externa a la jerarquía BCCR."
+                : "No se pudo verificar la cadena hasta la CA Raíz Nacional del BCCR."
           )}
           ${checkRow(
-            s.timestamp_ok,
+            s.timestamp_ok ? "ok" : "neutral",
             "Fecha oficial de la firma",
             s.timestamp_ok
               ? "Estampa de tiempo oficial verificada (BCCR / SINPE)."
-              : "No incluye estampa de tiempo oficial del BCCR."
+              : "No incluye estampa de tiempo TSA (opcional en XML/EPES)."
           )}
         </div>
       </div>`
@@ -1172,7 +1668,7 @@ function closeSigPopover() {
 function openSigPopover(sig: ExistingSignature, anchorRect: DOMRect) {
   const miniCheck = (ok: boolean, label: string) => `
     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium ${
-      ok ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80" : "bg-amber-50 text-amber-700 border border-amber-200/80"
+      ok ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80" : "bg-rose-50 text-rose-600 border border-rose-200/80"
     }">${ok ? "✓" : "!"} ${label}</span>`;
 
   sigPopoverContent.innerHTML = `
@@ -1183,8 +1679,8 @@ function openSigPopover(sig: ExistingSignature, anchorRect: DOMRect) {
       </div>
       <span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
         sig.is_valid_overall
-          ? "bg-emerald-500/15 text-emerald-700"
-          : "bg-amber-500/15 text-amber-700"
+          ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+          : "bg-rose-50 text-rose-600 border border-rose-200/80"
       }">${escapeHtml(sig.status)}</span>
     </div>
 
@@ -1280,12 +1776,20 @@ async function submitPin() {
 
   showDrawer("progress");
 
-  const steps = [
-    { title: "Firma en tarjeta inteligente", sub: "PKCS#11 · RSA-SHA256" },
-    { title: "Estampa de tiempo oficial", sub: "Conexión BCCR (SINPE)" },
-    { title: "Datos de revocación (/DSS)", sub: "Cadenas CA y CRLs" },
-    { title: "Sello de archivo PAdES-B-LTA", sub: "DocTimeStamp RFC 3161" },
-  ];
+  const steps =
+    loadedFileKind === "pdf"
+      ? [
+          { title: "Firma en tarjeta inteligente", sub: "PKCS#11 · RSA-SHA256" },
+          { title: "Estampa de tiempo oficial", sub: "Conexión BCCR (SINPE)" },
+          { title: "Datos de revocación (/DSS)", sub: "Cadenas CA y CRLs" },
+          { title: "Sello de archivo PAdES-B-LTA", sub: "DocTimeStamp RFC 3161" },
+        ]
+      : [
+          { title: "Firma en tarjeta inteligente", sub: "PKCS#11 · RSA-SHA256" },
+          { title: "Estampa de tiempo oficial", sub: "Conexión BCCR (SINPE)" },
+          { title: "Certificados y revocación LTV", sub: "Cadenas CA y CRLs" },
+          { title: `Empaquetado ${loadedFormatLabel}`, sub: "ArchiveTimeStamp RFC 3161" },
+        ];
   const drawSpine = (activeIdx: number) => {
     verticalSpine.innerHTML =
       `<div class="absolute left-[9px] top-2 bottom-2 w-[2px] bg-slate-200"></div>` +
@@ -1312,18 +1816,24 @@ async function submitPin() {
   // Convert CSS stamp coordinates -> PDF bottom-left points
   const cleanReason = sanitizeReason(reasonField.value);
   const stampH = cleanReason ? 42 : 34;
-  const isInvisible = pendingStamps.length === 0;
-  const placements: StampPlacementInput[] = isInvisible
-    ? []
-    : pendingStamps.map((st) => {
-        const pm = renderedPages.find((p) => p.pageNum === st.page)!;
-        const scaleX = pm.pdfWidthPt / pm.cssWidth;
-        const scaleY = pm.pdfHeightPt / pm.cssHeight;
-        const pdfX = Math.max(4, st.x * scaleX);
-        const pdfTopY = st.y * scaleY;
-        const pdfBottomY = Math.max(4, pm.pdfHeightPt - pdfTopY - stampH);
-        return { page: st.page, x: pdfX, y: pdfBottomY };
-      });
+  const isInvisible =
+    loadedFileKind === "pdf"
+      ? pendingStamps.length === 0
+      : loadedFileKind === "docx"
+        ? docxFloatingStamp === null
+        : true;
+  const placements: StampPlacementInput[] =
+    loadedFileKind !== "pdf" || isInvisible
+      ? []
+      : pendingStamps.map((st) => {
+          const pm = renderedPages.find((p) => p.pageNum === st.page)!;
+          const scaleX = pm.pdfWidthPt / pm.cssWidth;
+          const scaleY = pm.pdfHeightPt / pm.cssHeight;
+          const pdfX = Math.max(4, st.x * scaleX);
+          const pdfTopY = st.y * scaleY;
+          const pdfBottomY = Math.max(4, pm.pdfHeightPt - pdfTopY - stampH);
+          return { page: st.page, x: pdfX, y: pdfBottomY };
+        });
 
   // Animate step progression while Rust signs
   let visualStep = 0;
@@ -1345,6 +1855,20 @@ async function submitPin() {
         reason: cleanReason || null,
         invisible: isInvisible,
         placements,
+        docx_visual:
+          loadedFileKind === "docx" && docxFloatingStamp
+            ? {
+                // Convert CSS 96dpi px -> Word 72pt/in points (factor 0.75)
+                x_pt: Math.round(docxFloatingStamp.xCss * 0.75 * 10) / 10,
+                y_pt: Math.round(docxFloatingStamp.yCss * 0.75 * 10) / 10,
+                anchor_paragraph_index: docxFloatingStamp.anchorParagraphIndex,
+                stamp_png_base64: renderCrispDocxStampPngBase64(
+                  signer.cn,
+                  formatNowCR(),
+                  cleanReason
+                ),
+              }
+            : null,
       },
     });
     window.clearInterval(timer);
@@ -1386,6 +1910,10 @@ signModalBackdrop.addEventListener("click", closeDrawer);
 document.getElementById("closePinBtn")!.addEventListener("click", closeDrawer);
 document.getElementById("cancelPinBtn")!.addEventListener("click", closeDrawer);
 document.getElementById("confirmPinBtn")!.addEventListener("click", submitPin);
+togglePinVisBtn.addEventListener("click", () => {
+  setPinVisible(drawerPinInput.type === "password");
+  drawerPinInput.focus();
+});
 drawerPinInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") submitPin();
 });
@@ -1407,7 +1935,22 @@ openSignedBtn.addEventListener("click", () => {
 });
 
 addStampModeBtn.addEventListener("click", () => {
+  if (!stampMode && loadedFileKind === "docx" && existingSignatures.length > 0 && !docxWarnConfirmed) {
+    docxWarnModal.classList.remove("hidden");
+    return;
+  }
   setStampMode(!stampMode);
+});
+
+function closeDocxWarnModal() {
+  docxWarnModal.classList.add("hidden");
+}
+docxWarnBackdrop.addEventListener("click", closeDocxWarnModal);
+docxWarnCancelBtn.addEventListener("click", closeDocxWarnModal);
+docxWarnContinueBtn.addEventListener("click", () => {
+  docxWarnConfirmed = true;
+  closeDocxWarnModal();
+  setStampMode(true);
 });
 
 zoomOutBtn.addEventListener("click", () => setZoom(zoomLevel - 0.15, true));
@@ -1417,7 +1960,7 @@ zoomResetBtn.addEventListener("click", () => setZoom(1.0, true));
 window.addEventListener(
   "wheel",
   (e) => {
-    if (!e.ctrlKey || !currentPdfDoc) return;
+    if (!e.ctrlKey || (!currentPdfDoc && loadedFileKind !== "docx")) return;
     e.preventDefault();
     const delta = e.deltaY < 0 ? 0.1 : -0.1;
     setZoom(zoomLevel + delta, false);
@@ -1427,12 +1970,22 @@ window.addEventListener(
 
 signerPickerBtn.addEventListener("click", () => {
   if ((health?.signers.length ?? 0) <= 1) return;
+  certInfoPopover.classList.add("hidden");
   const open = signerMenu.classList.toggle("hidden") === false;
   signerPickerBtn.setAttribute("aria-expanded", String(open));
 });
 
+signerInfoBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  signerMenu.classList.add("hidden");
+  certInfoPopover.classList.toggle("hidden");
+});
+
 document.addEventListener("click", (e) => {
-  if (!signerPickerWrap.contains(e.target as Node)) signerMenu.classList.add("hidden");
+  if (!signerPickerWrap.contains(e.target as Node)) {
+    signerMenu.classList.add("hidden");
+    certInfoPopover.classList.add("hidden");
+  }
   if (!reasonComboWrap.contains(e.target as Node)) reasonMenu.classList.add("hidden");
   if (sigPopover.classList.contains("open") && !sigPopover.contains(e.target as Node)) {
     closeSigPopover();
@@ -1471,8 +2024,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeDrawer();
     closeValidationModal();
+    closeDocxWarnModal();
     closeSigPopover();
     signerMenu.classList.add("hidden");
+    certInfoPopover.classList.add("hidden");
     reasonMenu.classList.add("hidden");
     if (stampMode) {
       setStampMode(false);
@@ -1490,10 +2045,13 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Tauri native drag-and-drop PDF onto window
+// Tauri native drag-and-drop ANY file onto window (and bring app window to foreground)
 listen<{ paths: string[] }>("tauri://drag-drop", (event) => {
-  const pdf = event.payload.paths?.find((p) => p.toLowerCase().endsWith(".pdf"));
-  if (pdf) openPdfByPath(pdf);
+  const first = event.payload.paths?.[0];
+  if (first) {
+    void invoke("focus_main_window");
+    openPdfByPath(first);
+  }
 });
 
 // Startup: check health + silent auto-poll every 5s + instant online/offline Wi-Fi listeners

@@ -8,28 +8,37 @@
 
 # Firmador Digital CR (`firmador-digital-cr`)
 
-> **Descargar `.exe` standalone para Windows (v0.3.5):** [**release/firmador-digital-cr-v0.3.5.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v0.3.5.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-digital-cr-v0.3.5.exe) · [Sitio de descarga (`firmador.andy42.com`)](https://firmador.andy42.com)
-> *(~19.4 MB · ejecutable dual: App de Escritorio + CLI · sin Adobe, sin Java y sin Visual Studio runtime)*
-> **SHA-256:** `3e3c411f765a4b01c356e0aad6a8ce3790cbe5c2eb60a372799ebb3ef435363d` ([`SHA256SUMS.txt`](release/SHA256SUMS.txt))
+> **Descargar `.exe` standalone para Windows (v1.0.0):** [**release/firmador-digital-cr-v1.0.0.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v1.0.0.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-digital-cr-v1.0.0.exe) · [Sitio de descarga (`firmador.andy42.com`)](https://firmador.andy42.com)
+> *(~21.1 MB · ejecutable dual: App de Escritorio + CLI · sin Adobe, sin Java y sin Visual Studio runtime)*
+> **SHA-256:** `51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a` ([`SHA256SUMS.txt`](release/SHA256SUMS.txt))
 
-Herramienta **open source** (licencia dual **MIT / Apache-2.0**), rápida y libre de adware para firmar documentos PDF en **un solo paso** bajo el estándar **PAdES-B-LTA** usando la **Firma Digital de Costa Rica (BCCR / SINPE)**, escrita en **Rust** + **Tauri 2**.
+Herramienta **open source** (licencia dual **MIT / Apache-2.0**), rápida y libre de adware para firmar **cualquier tipo de documento** en **un solo paso** usando la **Firma Digital de Costa Rica (BCCR / SINPE)**, escrita en **Rust** + **Tauri 2**.
 
-A diferencia de Adobe Acrobat Reader —que exige importar archivos `.acrobatsecuritysettings` y hacer un proceso manual de dos pasos (*Firmar digitalmente* + *Marca de hora*)—, `firmador-digital-cr` firma el PDF, agrega uno o varios sellos visuales compactos, solicita el estampado de tiempo al BCCR, incrusta las cadenas de certificados y datos de revocación tanto del firmante como de la TSA, y sella el documento en **un único ingreso de PIN**.
+### Formatos soportados
+
+| Formato | Estándar generado | Compatibilidad |
+| :--- | :--- | :--- |
+| **`.pdf`** | **PAdES-B-LTA** nativo (sello visual flotante o firma oculta, multifirma) | Agente GAUDI (4/4), Adobe Acrobat, Central Directo |
+| **`.docx`** | **OOXML XAdES-X-L** nativo (sello visual flotante sin mover texto o co-firma oculta) | Microsoft Word (válida + sello visible), Agente GAUDI (4/4) |
+| **`.xlsx`, `.pptx`** | **OOXML XAdES-X-L** nativo (multifirma) | Microsoft Office, Agente GAUDI (4/4) |
+| **`.odt`, `.ods`, `.odp`** | **ODF XAdES-B-LTA** nativo (`META-INF/documentsignatures.xml`, multifirma) | LibreOffice, Agente GAUDI, Firmador Libre |
+| **`.xml`** | **XAdES-B-LTA** envolvente (+ autodetección **XAdES-EPES** para comprobantes de Hacienda) | Firmador Libre, validadores XMLDSig / XAdES |
+| **`.doc`, imágenes, `.mp4`, `.zip` y cualquier otro archivo** | Contenedor oficial **ETSI ASiC-E (`.asice`)** + extracción en 1 clic | Firmador Libre, validadores ETSI ASiC-E |
 
 ---
 
 ## Dos modos en un solo ejecutable
 
 1. **App de escritorio (doble clic):**
-   - Abra `firmador-digital-cr.exe` directamente (o arrastre un PDF encima del ejecutable).
-   - Verificación en cadena de requisitos (`Drivers` → `Lector USB` → `Conexión BCCR`).
-   - Visor PDF multipágina con barra de navegación unificada (`P1–PN`) y marcadores de firmas.
-   - Coloque **una o múltiples firmas** en cualquier página con 1 clic, muévalas arrastrando, elimínelas con `Delete`/`Backspace` o elija firma **Oculta**.
-   - Selector editable de **Razón** con las 6 opciones oficiales de GAUDI.
-   - Modal integrado **"Validar firmas"** estilo GAUDI que verifica integridad, vigencia, cadena BCCR y fecha oficial.
+   - Abra `firmador-digital-cr.exe` directamente o arrastre cualquier archivo encima de la ventana.
+   - Verificación en cadena y monitoreo automático de requisitos (`Drivers` → `Lector USB` → `Conexión BCCR`) con lectura oficial del certificado (titular, cédula, vigencia y detalles en popover `ⓘ`).
+   - Visor nativo multipágina para **PDF** y **Word (`.docx`)** con zoom (`Ctrl + rueda`) y sellos visuales flotantes que no alteran el texto ni el diseño.
+   - Alerta inteligente si intenta insertar un nuevo sello visual sobre un `.docx` ya firmado (mientras que presionar **Firmar documento** directamente aplica una co-firma oculta que preserva intactas las firmas anteriores).
+   - Extracción en 1 clic (**Extraer archivo**) para contenedores `.asice`.
+   - Modal integrado **"Validar firmas"** estilo GAUDI que verifica integridad, vigencia, cadena BCCR (y llaves ATV de Hacienda) y estampa de tiempo oficial.
 
 2. **Modo CLI (terminal / scripts):**
-   - El mismo ejecutable `firmador-digital-cr.exe` detecta los subcomandos `certs`, `sign` y `verify` y se ejecuta en consola sin abrir ventana gráfica.
+   - El mismo ejecutable `firmador-digital-cr.exe` detecta los subcomandos `certs`, `sign`, `verify` y `extract` y se ejecuta en consola sin abrir ventana gráfica.
 
 ---
 
@@ -48,8 +57,8 @@ firmador-digital-cr.exe certs [OPTIONS]
 
 ---
 
-### 2. Firmar un PDF en un solo paso (`sign`)
-Firma un PDF usando su certificado `(FIRMA)` de Costa Rica, coloca un sello visual monocromático compacto, obtiene las marcas de tiempo del BCCR/SINPE y los datos de revocación (CRL/OCSP), y genera un archivo **PAdES-B-LTA**. Solicita el PIN de forma segura en consola (oculto y sin reintentos automáticos para evitar el bloqueo de 3 intentos de la tarjeta).
+### 2. Firmar cualquier archivo en un solo paso (`sign`)
+Firma cualquier documento usando su certificado `(FIRMA)` de Costa Rica según su formato (PAdES-B-LTA para PDF, OOXML XAdES-X-L para Word/Excel/PowerPoint, ODF XAdES-B-LTA para LibreOffice, XAdES-B-LTA/EPES para XML, y ASiC-E `.asice` para cualquier otro archivo). Solicita el PIN de forma segura en consola (oculto y sin reintentos automáticos para evitar el bloqueo de 3 intentos de la tarjeta).
 
 ```powershell
 firmador-digital-cr.exe sign <INPUT> [OPTIONS]
@@ -57,15 +66,15 @@ firmador-digital-cr.exe sign <INPUT> [OPTIONS]
 
 | Argumento | Valor por defecto | Descripción |
 | :--- | :--- | :--- |
-| `<INPUT>` | *(obligatorio)* | Ruta al archivo PDF de entrada. |
-| `-o, --output <PATH>` | `<input>_firmado.pdf` | Ruta de salida del PDF firmado. |
-| `--page <N>` | `1` | Número de página (iniciando en 1) donde se coloca la firma visible. |
-| `--pos <X,Y>` | `50,50` | Posición inferior izquierda en puntos PDF para colocación en 1 clic con tamaño compacto fijo (`185×34 pt`, o `185×42 pt` si se incluye `--reason`). |
-| `--rect <LLX,LLY,URX,URY>` | *(sobrescribe `--pos`)* | Rectángulo exacto de la firma visible en puntos PDF desde la esquina inferior izquierda (ej. `50,95,235,137`). |
-| `--invisible` | `false` | Aplica una firma digital oculta (sin sello gráfico). |
-| `--reason <TEXT>` | *(ninguno)* | Razón opcional (`Razón`) mostrada en el sello visual y en los metadatos de la firma PDF (máx. 80 caracteres). |
-| `--location <TEXT>` | `Costa Rica` | Ubicación registrada en los metadatos de la firma PDF. |
-| `--no-lta` | `false` | Omite el LTV (`/DSS`) y las marcas de tiempo de la TSA (genera solo PAdES-B-B, útil para pruebas offline). |
+| `<INPUT>` | *(obligatorio)* | Ruta al archivo de entrada (`.pdf`, `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`, `.xml`, `.asice` o cualquier otro archivo). |
+| `-o, --output <PATH>` | `<input>_firmado.<ext>` o `<archivo>.asice` | Ruta de salida del documento firmado. |
+| `--page <N>` | `1` | Número de página (iniciando en 1) para firma visible en PDF. |
+| `--pos <X,Y>` | `50,50` (PDF) / oculta (Word) | Posición en puntos (`X,Y`): en PDF desde abajo-izquierda; en Word (`.docx`) agrega un sello flotante desde arriba-izquierda sin mover el texto. |
+| `--rect <LLX,LLY,URX,URY>` | *(sobrescribe `--pos`)* | Rectángulo exacto de la firma visible en PDF (en puntos desde abajo-izquierda). |
+| `--invisible` | `false` | Aplica firma criptográfica oculta (preserva firmas previas en PDF y Word). |
+| `--reason <TEXT>` | *(ninguno)* | Razón opcional (`Razón`) mostrada en el sello visual y metadatos (máx. 80 caracteres). |
+| `--location <TEXT>` | `Costa Rica` | Ubicación registrada en los metadatos de la firma. |
+| `--no-lta` | `false` | Omite LTV y estampa BCCR (solo nivel básico B-B para pruebas offline). |
 | `--tsa <URL>` | `http://tsa.sinpe.fi.cr/tsahttp/` | URL personalizada del servidor RFC 3161 TSA. |
 | `--slot <INDEX>` | `0` (primer slot activo) | Índice del slot del lector (base 0) si hay varios lectores conectados. |
 | `--pkcs11 <PATH>` | Detección automática | Ruta personalizada a la librería PKCS#11. |
@@ -73,29 +82,39 @@ firmador-digital-cr.exe sign <INPUT> [OPTIONS]
 
 #### Ejemplos
 ```powershell
-# Firma PAdES-B-LTA en un solo paso (genera documento_firmado.pdf)
-firmador-digital-cr.exe sign documento.pdf
-
-# Colocar sello compacto en (50, 95) de la página 1 con razón
+# PDF con sello compacto en (50, 95) de la página 1 y razón
 firmador-digital-cr.exe sign contrato.pdf --page 1 --pos 50,95 --reason "Estoy aprobando este documento"
 
-# Firma oculta hacia una ruta de salida específica
-firmador-digital-cr.exe sign informe.pdf -o informe_oficial.pdf --invisible
+# Word (.docx) con firma nativa oculta (preserva firmas anteriores)
+firmador-digital-cr.exe sign acta.docx
+
+# Word (.docx) con sello visual flotante en (80, 420) pt
+firmador-digital-cr.exe sign acta.docx --pos 80,420 --reason "Aprobado"
+
+# XML nativo (autodetecta comprobantes de Hacienda XAdES-EPES)
+firmador-digital-cr.exe sign documento.xml
+
+# Cualquier otro archivo (.doc, imagen, video, etc.) -> contenedor oficial .asice
+firmador-digital-cr.exe sign evidencia.png
 ```
 
 ---
 
-### 3. Verificar firmas en un PDF (`verify`)
-Inspecciona todas las firmas contenidas en un PDF, verificando la integridad del `ByteRange`, la validez criptográfica del CMS, el nivel PAdES y la cadena de confianza contra la raíz nacional (`CA RAIZ NACIONAL - COSTA RICA v2`).
+### 3. Verificar firmas (`verify`)
+Inspecciona y verifica criptográficamente todas las firmas contenidas en un archivo (`.pdf`, `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`, `.xml` o `.asice`) contra la jerarquía nacional (`CA RAIZ NACIONAL - COSTA RICA v2`).
 
 ```powershell
 firmador-digital-cr.exe verify <INPUT> [OPTIONS]
 ```
 
-| Argumento | Valor por defecto | Descripción |
-| :--- | :--- | :--- |
-| `<INPUT>` | *(obligatorio)* | Ruta al archivo PDF firmado. |
-| `--certs-dir <DIR>` | `C:\Firma Digital\certificados` | Carpeta local con los certificados de las CA del BCCR/MICITT (`.crt`/`.cer`). |
+---
+
+### 4. Extraer archivo original de un `.asice` (`extract`)
+Extrae los archivos originales intactos contenidos dentro de un contenedor firmado `.asice`.
+
+```powershell
+firmador-digital-cr.exe extract <INPUT.asice> [-o <CARPETA_DESTINO>]
+```
 
 ---
 
@@ -183,8 +202,7 @@ target\release\firmador-digital-cr.exe
 - **Licencia:** Este proyecto es **open source** y cuenta con licencia dual bajo [**MIT**](LICENSE-MIT) **OR** [**Apache-2.0**](LICENSE-APACHE), a su elección. Contribuciones, auditorías e issues son bienvenidos.
 - **Code Signing:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Ver [`CODE_SIGNING.md`](CODE_SIGNING.md).
 
-- [x] `firma-core` + CLI (PAdES-B-LTA en un paso, validado 100% en verde en GAUDI, sello vectorial monocromático compacto)
-- [x] App de escritorio dual (`firmador-digital-cr.exe` con Tauri 2, múltiples firmas, razones oficiales GAUDI y modal de validación)
+- [x] `v1.0.0` — Firmador universal nativo (PDF PAdES-B-LTA, Word `.docx` con sellos flotantes 3× Retina + OOXML XAdES-X-L validado en Word y GAUDI, Excel/PowerPoint, ODF, XML/Hacienda EPES y ASiC-E con extracción en 1 clic)
 - [x] Sitio estático de descarga (`site/index.html` → `firmador.andy42.com`)
 - [ ] Bridge headless para webapps y SDK en TypeScript
 - [ ] App para iOS (CryptoTokenKit / GAUDI Móvil)

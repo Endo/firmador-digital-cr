@@ -8,10 +8,12 @@
 
 pub mod bccr;
 pub mod card;
+pub mod container;
 pub mod error;
 pub mod health;
 pub mod pdf;
 pub mod stamp;
+pub mod xades;
 
 pub use bccr::BCCR_TSA_URL;
 pub use error::{FirmaError, Result};

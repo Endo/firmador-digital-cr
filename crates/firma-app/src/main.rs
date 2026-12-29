@@ -56,6 +56,7 @@ struct SignDocumentRequest {
     output_path: String,
     pin: String,
     slot_index: Option<usize>,
+    pkcs11_path: Option<String>,
     reason: Option<String>,
     invisible: bool,
     placements: Vec<StampPlacementInput>,
@@ -159,7 +160,7 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
     let pdf_bytes = std::fs::read(&input_path)
         .map_err(|e| format!("No se pudo leer el PDF de entrada: {e}"))?;
 
-    let lib_path = resolve_pkcs11_path(None)
+    let lib_path = resolve_pkcs11_path(req.pkcs11_path.as_deref())
         .map_err(|e| format!("Drivers de Firma Digital no encontrados: {e}"))?;
     let ca_pool = cli::load_ca_pool(None);
 

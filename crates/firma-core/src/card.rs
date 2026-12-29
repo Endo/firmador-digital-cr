@@ -3,8 +3,9 @@
 //! Designed for Costa Rica BCCR / SINPE JCOP4 (Idopte `idoPKCS.dll`) and legacy Athena (`asepkcs.dll`) cards.
 //! Never auto-retries failed PINs to protect against the 3-strike smart card lockout.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use cryptoki::context::{CInitializeArgs, Pkcs11};
 use cryptoki::mechanism::Mechanism;
@@ -57,12 +58,45 @@ pub fn resolve_pkcs11_path(custom: Option<&str>) -> Result<PathBuf> {
     ))
 }
 
-/// Inspect all connected smart card slots and list X.509 certificates without requiring a PIN.
-pub fn list_card_certificates(pkcs11_path: &Path) -> Result<Vec<CardCertInfo>> {
+/// Discover ALL installed PKCS#11 middleware libraries on this system (in priority order).
+pub fn discover_pkcs11_paths(custom: Option<&str>) -> Vec<PathBuf> {
+    if let Some(p) = custom {
+        let path = PathBuf::from(p);
+        return if path.exists() { vec![path] } else { Vec::new() };
+    }
+    DEFAULT_PKCS11_PATHS
+        .iter()
+        .map(PathBuf::from)
+        .filter(|p| p.exists())
+        .collect()
+}
+
+/// Process-wide singleton PKCS#11 context cache (keyed by DLL path).
+/// Calling C_Initialize / C_Finalize repeatedly in the same process corrupts internal PC/SC state
+/// in Athena (`asepkcs.dll`) and older BCCR middleware builds, causing `C_SignInit` -> `CKR_GENERAL_ERROR`.
+static PKCS11_CACHE: OnceLock<Mutex<HashMap<PathBuf, Pkcs11>>> = OnceLock::new();
+
+fn get_pkcs11_context(pkcs11_path: &Path) -> Result<Pkcs11> {
+    let mutex = PKCS11_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = mutex
+        .lock()
+        .map_err(|_| FirmaError::Pkcs11("PKCS#11 context lock poisoned".into()))?;
+
+    if let Some(ctx) = guard.get(pkcs11_path) {
+        return Ok(ctx.clone());
+    }
+
     let pkcs11 = Pkcs11::new(pkcs11_path).map_err(|e| FirmaError::Pkcs11(e.to_string()))?;
     pkcs11
         .initialize(CInitializeArgs::OsThreads)
         .map_err(|e| FirmaError::Pkcs11(e.to_string()))?;
+    guard.insert(pkcs11_path.to_path_buf(), pkcs11.clone());
+    Ok(pkcs11)
+}
+
+/// Inspect all connected smart card slots and list X.509 certificates without requiring a PIN.
+pub fn list_card_certificates(pkcs11_path: &Path) -> Result<Vec<CardCertInfo>> {
+    let pkcs11 = get_pkcs11_context(pkcs11_path)?;
 
     let slots = pkcs11
         .get_slots_with_token()
@@ -180,10 +214,7 @@ impl Pkcs11CardSigner {
         slot_index: Option<usize>,
         extra_chain_der: Vec<Vec<u8>>,
     ) -> Result<Self> {
-        let pkcs11 = Pkcs11::new(pkcs11_path).map_err(|e| FirmaError::Pkcs11(e.to_string()))?;
-        pkcs11
-            .initialize(CInitializeArgs::OsThreads)
-            .map_err(|e| FirmaError::Pkcs11(e.to_string()))?;
+        let pkcs11 = get_pkcs11_context(pkcs11_path)?;
 
         let slots = pkcs11
             .get_slots_with_token()
@@ -205,13 +236,15 @@ impl Pkcs11CardSigner {
         let auth_pin = AuthPin::new(pin.as_str().to_string());
         if let Err(err) = session.login(UserType::User, Some(&auth_pin)) {
             let msg = err.to_string();
-            if msg.contains("PIN_INCORRECT") {
+            if msg.contains("PIN_INCORRECT") || msg.contains("PinIncorrect") {
                 return Err(FirmaError::IncorrectPin);
             }
-            if msg.contains("PIN_LOCKED") {
+            if msg.contains("PIN_LOCKED") || msg.contains("PinLocked") {
                 return Err(FirmaError::PinLocked);
             }
-            return Err(FirmaError::Pkcs11(msg));
+            if !msg.contains("USER_ALREADY_LOGGED_IN") && !msg.contains("UserAlreadyLoggedIn") {
+                return Err(FirmaError::Pkcs11(msg));
+            }
         }
 
         // Find the (FIRMA) certificate on the token
@@ -280,6 +313,14 @@ impl Pkcs11CardSigner {
 
     pub fn signer_cn(&self) -> &str {
         &self.signer_cn
+    }
+}
+
+impl Drop for Pkcs11CardSigner {
+    fn drop(&mut self) {
+        if let Ok(session) = self.session.lock() {
+            let _ = session.logout();
+        }
     }
 }
 

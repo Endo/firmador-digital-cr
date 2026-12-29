@@ -1,17 +1,28 @@
 //! Chained prerequisite health check for Costa Rica Firma Digital:
-//! 1. Drivers (`idoPKCS.dll` / `asepkcs.dll`)
-//! 2. Lector USB + `(FIRMA)` signing certificates
+//! 1. Drivers (`idoPKCS.dll`, `asepkcs.dll`, `eTPKCS11.dll`, `gclib.dll`, `opensc-pkcs11.dll`)
+//! 2. Lector USB + `(FIRMA)` signing certificates across ALL detected drivers
 //! 3. Conexión BCCR (`tsa.sinpe.fi.cr:80`)
 
+use std::collections::HashSet;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-use crate::card::{extract_cn, list_card_certificates, resolve_pkcs11_path};
+use crate::card::{discover_pkcs11_paths, extract_cn, list_card_certificates};
+
+/// Summary of a detected PKCS#11 driver library.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DetectedDriver {
+    pub name: String,
+    pub path: String,
+    pub cards_found: usize,
+}
 
 /// Summary of an available `(FIRMA)` signer on an inserted smart card.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AvailableSigner {
     pub slot_index: usize,
+    pub pkcs11_path: String,
+    pub driver_name: String,
     pub token_label: String,
     pub cn: String,
     pub display_name: String,
@@ -24,6 +35,7 @@ pub struct AvailableSigner {
 pub struct HealthStatus {
     pub drivers_ok: bool,
     pub drivers_path: Option<String>,
+    pub detected_drivers: Vec<DetectedDriver>,
     pub reader_ok: bool,
     pub signers: Vec<AvailableSigner>,
     pub bccr_ok: bool,
@@ -31,37 +43,71 @@ pub struct HealthStatus {
     pub ready: bool,
 }
 
-/// Run the 3-step prerequisite check (Drivers -> Lector USB -> Conexión BCCR).
+/// Run the 3-step prerequisite check (Drivers -> Lector USB -> Conexión BCCR),
+/// scanning ALL installed PKCS#11 drivers so multi-card & dual-driver PCs work seamlessly.
 pub fn check_prerequisites(custom_pkcs11: Option<&str>) -> HealthStatus {
-    // 1. Drivers
-    let pkcs11_path = resolve_pkcs11_path(custom_pkcs11).ok();
-    let drivers_ok = pkcs11_path.is_some();
-    let drivers_path = pkcs11_path.as_ref().map(|p| p.display().to_string());
+    // 1. Discover ALL installed PKCS#11 drivers (in strict priority order: newest -> legacy -> fallback)
+    let pkcs11_paths = discover_pkcs11_paths(custom_pkcs11);
 
-    // 2. Lector USB & (FIRMA) certificates
+    // 2. Scan EVERY installed driver for (FIRMA) certificates, deduplicating identical cards
+    let mut detected_drivers = Vec::new();
     let mut signers = Vec::new();
-    if let Some(ref path) = pkcs11_path {
-        if let Ok(certs) = list_card_certificates(path) {
-            for cert in certs.into_iter().filter(|c| c.is_signing_cert) {
-                let cn = extract_cn(&cert.subject).unwrap_or_else(|| cert.subject.clone());
-                let display_name = cn
-                    .strip_suffix("(FIRMA)")
-                    .unwrap_or(&cn)
-                    .trim()
-                    .to_string();
-                let cedula = extract_serial_number(&cert.subject);
-                let issuer = extract_cn(&cert.issuer).unwrap_or(cert.issuer);
-                signers.push(AvailableSigner {
-                    slot_index: cert.slot_index,
-                    token_label: cert.token_label,
-                    cn,
-                    display_name,
-                    cedula,
-                    issuer,
-                });
+    let mut seen_cards: HashSet<(String, Option<String>)> = HashSet::new();
+
+    for path in &pkcs11_paths {
+        let driver_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("pkcs11.dll")
+            .to_string();
+        let path_str = path.display().to_string();
+
+        // Isolate broken/32-bit/unresponsive PKCS#11 DLLs silently so a bad leftover driver never breaks discovery
+        let probe = std::panic::catch_unwind(|| list_card_certificates(path));
+        let Ok(Ok(certs)) = probe else {
+            tracing::warn!("Skipping unusable PKCS#11 driver: {path_str}");
+            continue;
+        };
+
+        let mut cards_found = 0usize;
+        for cert in certs.into_iter().filter(|c| c.is_signing_cert) {
+            cards_found += 1;
+            let cn = extract_cn(&cert.subject).unwrap_or_else(|| cert.subject.clone());
+            let cedula = extract_serial_number(&cert.subject);
+
+            // Priority order: newest driver (idoPKCS.dll) always wins if two drivers expose the same card
+            let dedup_key = (cn.clone(), cedula.clone());
+            if !seen_cards.insert(dedup_key) {
+                continue;
             }
+
+            let display_name = cn
+                .strip_suffix("(FIRMA)")
+                .unwrap_or(&cn)
+                .trim()
+                .to_string();
+            let issuer = extract_cn(&cert.issuer).unwrap_or(cert.issuer);
+            signers.push(AvailableSigner {
+                slot_index: cert.slot_index,
+                pkcs11_path: path_str.clone(),
+                driver_name: driver_name.clone(),
+                token_label: cert.token_label,
+                cn,
+                display_name,
+                cedula,
+                issuer,
+            });
         }
+
+        detected_drivers.push(DetectedDriver {
+            name: driver_name,
+            path: path_str,
+            cards_found,
+        });
     }
+
+    let drivers_ok = !detected_drivers.is_empty();
+    let drivers_path = detected_drivers.first().map(|d| d.path.clone());
     let reader_ok = !signers.is_empty();
 
     // 3. Conexión BCCR (fast 2.5s TCP connect check to tsa.sinpe.fi.cr:80)
@@ -80,6 +126,7 @@ pub fn check_prerequisites(custom_pkcs11: Option<&str>) -> HealthStatus {
     HealthStatus {
         drivers_ok,
         drivers_path,
+        detected_drivers,
         reader_ok,
         signers,
         bccr_ok,

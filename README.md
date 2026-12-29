@@ -8,9 +8,9 @@
 
 # Firmador Digital CR (`firmador-digital-cr`)
 
-> **Descargar `.exe` standalone para Windows (v0.3.2):** [**release/firmador-digital-cr-v0.3.2.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v0.3.2.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-digital-cr-v0.3.2.exe) · [Sitio de descarga (`firmador.andy42.com`)](https://firmador.andy42.com)
+> **Descargar `.exe` standalone para Windows (v0.3.3):** [**release/firmador-digital-cr-v0.3.3.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v0.3.3.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-digital-cr-v0.3.3.exe) · [Sitio de descarga (`firmador.andy42.com`)](https://firmador.andy42.com)
 > *(~19.4 MB · ejecutable dual: App de Escritorio + CLI · sin Adobe, sin Java y sin Visual Studio runtime)*
-> **SHA-256:** `c8c2b60ed3e38f789be474e975e643c3ef8eeb201be32b44b85896c9727c099c` ([`SHA256SUMS.txt`](release/SHA256SUMS.txt))
+> **SHA-256:** `aec34d1a981fe36e7f15845e3d9cf7b9482f59a6f2c72d3b3210bb1855d69f32` ([`SHA256SUMS.txt`](release/SHA256SUMS.txt))
 
 Herramienta **open source** (licencia dual **MIT / Apache-2.0**), rápida y libre de adware para firmar documentos PDF en **un solo paso** bajo el estándar **PAdES-B-LTA** usando la **Firma Digital de Costa Rica (BCCR / SINPE)**, escrita en **Rust** + **Tauri 2**.
 

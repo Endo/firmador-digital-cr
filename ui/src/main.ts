@@ -7,8 +7,16 @@ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 // ---------- Types matching Rust Tauri IPC commands ----------
+interface DetectedDriver {
+  name: string;
+  path: string;
+  cards_found: number;
+}
+
 interface AvailableSigner {
   slot_index: number;
+  pkcs11_path: string;
+  driver_name: string;
   token_label: string;
   cn: string;
   display_name: string;
@@ -19,6 +27,7 @@ interface AvailableSigner {
 interface HealthStatus {
   drivers_ok: boolean;
   drivers_path: string | null;
+  detected_drivers: DetectedDriver[];
   reader_ok: boolean;
   signers: AvailableSigner[];
   bccr_ok: boolean;
@@ -88,7 +97,7 @@ const GAUDI_REASONS = [
 
 // ---------- State ----------
 let health: HealthStatus | null = null;
-let activeSlotIndex: number | null = null;
+let activeSignerKey: string | null = null;
 let loadedPdfPath: string | null = null;
 let lastSignedPath: string | null = null;
 let existingSignatures: ExistingSignature[] = [];
@@ -226,10 +235,14 @@ function initialsOf(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+function signerKeyOf(s: AvailableSigner): string {
+  return `${s.pkcs11_path}#${s.slot_index}`;
+}
+
 function getActiveSigner(): AvailableSigner | null {
   if (!health || health.signers.length === 0) return null;
-  if (activeSlotIndex !== null) {
-    const found = health.signers.find((s) => s.slot_index === activeSlotIndex);
+  if (activeSignerKey !== null) {
+    const found = health.signers.find((s) => signerKeyOf(s) === activeSignerKey);
     if (found) return found;
   }
   return health.signers[0];
@@ -282,9 +295,16 @@ async function refreshHealth() {
     const res = await invoke<HealthStatus>("check_health");
     if (seq !== healthCheckSeq) return;
     health = res;
-    if (health.signers.length > 0 && activeSlotIndex === null) {
-      activeSlotIndex = health.signers[0].slot_index;
+    if (health.signers.length > 0 && activeSignerKey === null) {
+      activeSignerKey = signerKeyOf(health.signers[0]);
     }
+
+    const driverCount = health.detected_drivers.length;
+    const driverDetail = !health.drivers_ok
+      ? "No instalados"
+      : driverCount === 1
+        ? "Instalados"
+        : `${driverCount} detectados`;
 
     const cardDetail = health.signers.length === 0
       ? "Sin tarjeta"
@@ -293,7 +313,7 @@ async function refreshHealth() {
         : `${health.signers.length} tarjetas`;
 
     const items = [
-      { ok: health.drivers_ok, detail: health.drivers_ok ? "Instalados" : "No instalados" },
+      { ok: health.drivers_ok, detail: driverDetail },
       { ok: health.reader_ok, detail: cardDetail },
       { ok: health.bccr_ok, detail: health.bccr_ok ? "En línea" : "Sin conexión" },
     ];
@@ -315,7 +335,29 @@ async function refreshHealth() {
         line.className = "w-[1.5px] h-8 bg-emerald-400/50 -mb-3.5 transition-colors duration-300";
       }
       if (det) {
-        det.textContent = items[i].detail;
+        if (i === 0 && driverCount > 1) {
+          const listHtml = health.detected_drivers
+            .map(
+              (d) =>
+                `<div class="flex items-center justify-between gap-2 text-[11px] py-0.5"><span class="font-mono text-slate-700 truncate">${escapeHtml(d.name)}</span><span class="shrink-0 ${d.cards_found > 0 ? "text-emerald-600 font-medium" : "text-slate-400"}">${d.cards_found > 0 ? `${d.cards_found} tarj.` : "—"}</span></div>`
+            )
+            .join("");
+          det.innerHTML = `
+            <button id="toggleDriversBtn" type="button" class="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer">
+              <span>${driverDetail}</span>
+              <svg id="driversChevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" class="transition-transform duration-150"><polyline points="9 6 15 12 9 18"/></svg>
+            </button>
+            <div id="driversSummaryList" class="hidden mt-1.5 pt-1.5 border-t border-slate-100 space-y-0.5">${listHtml}</div>`;
+          const tBtn = document.getElementById("toggleDriversBtn");
+          const listEl = document.getElementById("driversSummaryList");
+          const chevEl = document.getElementById("driversChevron");
+          tBtn?.addEventListener("click", () => {
+            const opened = listEl?.classList.toggle("hidden") === false;
+            if (chevEl) chevEl.style.transform = opened ? "rotate(90deg)" : "";
+          });
+        } else {
+          det.textContent = items[i].detail;
+        }
         det.classList.remove("opacity-0");
         det.classList.add("opacity-100");
       }
@@ -376,15 +418,17 @@ function renderSignerUI() {
   signerPickerBtn.classList.toggle("cursor-default", !multiple);
 
   if (multiple) {
-    const ordered = [cur, ...signers.filter((s) => s.slot_index !== cur.slot_index)];
+    const curKey = signerKeyOf(cur);
+    const ordered = [cur, ...signers.filter((s) => signerKeyOf(s) !== curKey)];
     signerOptions.innerHTML = ordered
       .map((s) => {
-        const isCur = s.slot_index === cur.slot_index;
+        const key = signerKeyOf(s);
+        const isCur = key === curKey;
         return `
-          <button data-slot="${s.slot_index}" class="signer-opt focus-ring w-full text-left px-3 py-2.5 rounded-[10px] flex items-center justify-between gap-2 transition cursor-pointer ${isCur ? "border-l-[3px]" : "hover:bg-slate-100"}" style="${isCur ? "background: var(--navy-soft); border-left-color: var(--navy);" : ""}">
+          <button data-signer-key="${escapeHtml(key)}" class="signer-opt focus-ring w-full text-left px-3 py-2.5 rounded-[10px] flex items-center justify-between gap-2 transition cursor-pointer ${isCur ? "border-l-[3px]" : "hover:bg-slate-100"}" style="${isCur ? "background: var(--navy-soft); border-left-color: var(--navy);" : ""}">
             <div class="min-w-0">
               <div class="text-xs font-semibold truncate text-slate-900">${escapeHtml(s.display_name)}</div>
-              <div class="text-[11px] font-mono text-slate-500 truncate">${escapeHtml(s.cedula ?? s.token_label)}</div>
+              <div class="text-[11px] font-mono text-slate-500 truncate">${escapeHtml(s.cedula ?? s.token_label)} · ${escapeHtml(s.driver_name)}</div>
             </div>
             ${isCur ? `<span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full text-white" style="background: var(--navy);">✓ Actual</span>` : ""}
           </button>`;
@@ -393,7 +437,7 @@ function renderSignerUI() {
 
     signerOptions.querySelectorAll<HTMLButtonElement>(".signer-opt").forEach((btn) => {
       btn.addEventListener("click", () => {
-        activeSlotIndex = Number(btn.dataset.slot);
+        activeSignerKey = btn.dataset.signerKey ?? null;
         signerMenu.classList.add("hidden");
         renderSignerUI();
         renderPendingStamps();
@@ -1073,6 +1117,7 @@ async function submitPin() {
         output_path: outputPath,
         pin,
         slot_index: signer.slot_index,
+        pkcs11_path: signer.pkcs11_path,
         reason: cleanReason || null,
         invisible: isInvisible,
         placements,

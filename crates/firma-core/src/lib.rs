@@ -19,7 +19,12 @@ pub use error::{FirmaError, Result};
 #[cfg(target_os = "windows")]
 pub const DEFAULT_PKCS11_PATHS: &[&str] = &[
     r"C:\Program Files\Smart Card Middleware\bin\idoPKCS.dll",
+    r"C:\Windows\System32\idoPKCS.dll",
     r"C:\Windows\System32\asepkcs.dll",
+    r"C:\Program Files\Athena\IDProtect Client\asepkcs.dll",
+    r"C:\Windows\System32\eTPKCS11.dll",
+    r"C:\Program Files\Gemalto\Classic Client\BIN\gclib.dll",
+    r"C:\Program Files\OpenSC Project\OpenSC\pkcs11\opensc-pkcs11.dll",
 ];
 
 #[cfg(target_os = "macos")]

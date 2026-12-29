@@ -1489,12 +1489,13 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "firma-app"
-version = "0.3.3"
+version = "0.3.5"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "clap",
  "firma-core",
+ "lopdf",
  "rfd",
  "rpassword",
  "serde",
@@ -1510,7 +1511,7 @@ dependencies = [
 
 [[package]]
 name = "firma-cli"
-version = "0.3.3"
+version = "0.3.5"
 dependencies = [
  "anyhow",
  "clap",
@@ -1524,7 +1525,7 @@ dependencies = [
 
 [[package]]
 name = "firma-core"
-version = "0.3.3"
+version = "0.3.5"
 dependencies = [
  "chrono",
  "cms",

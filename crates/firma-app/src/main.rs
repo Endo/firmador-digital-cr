@@ -25,6 +25,9 @@ struct ExistingSignatureDto {
     signer_name: Option<String>,
     signer_id: Option<String>,
     signing_time: Option<String>,
+    reason: Option<String>,
+    page: Option<u32>,
+    rect: Option<[f32; 4]>,
     status: String,
     pades_level: String,
     integrity_ok: bool,
@@ -263,6 +266,7 @@ fn read_and_inspect_pdf(path: &Path) -> Result<OpenedPdfResponse, String> {
         .unwrap_or("documento.pdf")
         .to_string();
 
+    let widget_meta = extract_sig_widget_metadata(&bytes);
     let ca_pool = cli::load_ca_pool(None);
     let existing_signatures = match verify_pdf(&bytes, &ca_pool) {
         Ok(report) => {
@@ -309,11 +313,19 @@ fn read_and_inspect_pdf(path: &Path) -> Result<OpenedPdfResponse, String> {
                         .as_deref()
                         .map(|a| extract_cn(a).unwrap_or_else(|| a.to_string()));
 
+                    let (page, rect, reason) = widget_meta
+                        .get(&s.field_name)
+                        .cloned()
+                        .unwrap_or((None, None, None));
+
                     ExistingSignatureDto {
                         field_name: s.field_name,
                         signer_name: clean_name,
                         signer_id,
                         signing_time: s.signing_time,
+                        reason,
+                        page,
+                        rect,
                         status: if is_valid_overall {
                             "Válida".to_string()
                         } else {
@@ -351,6 +363,126 @@ fn extract_serial_number(dn: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Extract `(page_1based, [llx, lly, urx, ury], reason)` for every signature widget annotation in the PDF.
+fn extract_sig_widget_metadata(
+    pdf_bytes: &[u8],
+) -> std::collections::HashMap<String, (Option<u32>, Option<[f32; 4]>, Option<String>)> {
+    use lopdf::{Document, Object};
+    let mut map = std::collections::HashMap::new();
+    let Ok(doc) = Document::load_mem(pdf_bytes) else {
+        return map;
+    };
+
+    let pdf_str = |obj: &Object| -> Option<String> {
+        match obj {
+            Object::String(bytes, _) => {
+                if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
+                    let u16s: Vec<u16> = bytes[2..]
+                        .chunks_exact(2)
+                        .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                        .collect();
+                    Some(String::from_utf16_lossy(&u16s))
+                } else {
+                    Some(String::from_utf8_lossy(bytes).to_string())
+                }
+            }
+            _ => None,
+        }
+    };
+
+    let pdf_num = |obj: &Object| -> Option<f32> {
+        match obj {
+            Object::Real(f) => Some(*f),
+            Object::Integer(i) => Some(*i as f32),
+            _ => None,
+        }
+    };
+
+    for (page_num, page_id) in doc.get_pages() {
+        let Ok(page_dict) = doc.get_dictionary(page_id) else {
+            continue;
+        };
+        let annots = match page_dict.get(b"Annots") {
+            Ok(Object::Array(arr)) => arr.clone(),
+            Ok(Object::Reference(rid)) => match doc.get_object(*rid) {
+                Ok(Object::Array(arr)) => arr.clone(),
+                _ => continue,
+            },
+            _ => continue,
+        };
+
+        for annot_ref in annots {
+            let Ok(annot_id) = annot_ref.as_reference() else {
+                continue;
+            };
+            let Ok(annot) = doc.get_dictionary(annot_id) else {
+                continue;
+            };
+
+            let parent = annot
+                .get(b"Parent")
+                .ok()
+                .and_then(|o| o.as_reference().ok())
+                .and_then(|pid| doc.get_dictionary(pid).ok());
+
+            let ft = annot
+                .get(b"FT")
+                .ok()
+                .or_else(|| parent.and_then(|p| p.get(b"FT").ok()));
+            let is_sig = matches!(ft, Some(Object::Name(n)) if n.as_slice() == b"Sig");
+            if !is_sig {
+                continue;
+            }
+
+            let field_name = annot
+                .get(b"T")
+                .ok()
+                .or_else(|| parent.and_then(|p| p.get(b"T").ok()))
+                .and_then(&pdf_str);
+            let Some(field_name) = field_name else {
+                continue;
+            };
+
+            let rect = annot.get(b"Rect").ok().and_then(|o| {
+                if let Object::Array(nums) = o {
+                    if nums.len() == 4 {
+                        let r = [
+                            pdf_num(&nums[0])?,
+                            pdf_num(&nums[1])?,
+                            pdf_num(&nums[2])?,
+                            pdf_num(&nums[3])?,
+                        ];
+                        if (r[2] - r[0]).abs() > 2.0 && (r[3] - r[1]).abs() > 2.0 {
+                            return Some(r);
+                        }
+                    }
+                }
+                None
+            });
+
+            let v_dict = annot
+                .get(b"V")
+                .ok()
+                .or_else(|| parent.and_then(|p| p.get(b"V").ok()))
+                .and_then(|o| match o {
+                    Object::Reference(vid) => doc.get_dictionary(*vid).ok(),
+                    Object::Dictionary(d) => Some(d),
+                    _ => None,
+                });
+
+            let reason = v_dict
+                .and_then(|v| v.get(b"Reason").ok())
+                .and_then(&pdf_str)
+                .map(|r| r.trim().to_string())
+                .filter(|r| !r.is_empty());
+
+            map.insert(field_name, (Some(page_num), rect, reason));
+        }
+    }
+
+    map
 }
 
 fn is_cli_invocation(args: &[String]) -> bool {

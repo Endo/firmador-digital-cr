@@ -40,6 +40,9 @@ interface ExistingSignature {
   signer_name: string | null;
   signer_id: string | null;
   signing_time: string | null;
+  reason: string | null;
+  page: number | null;
+  rect: [number, number, number, number] | null;
   status: string;
   pades_level: string;
   integrity_ok: boolean;
@@ -194,6 +197,9 @@ const validationOverallBadge = document.getElementById("validationOverallBadge")
 const validationModalBody = document.getElementById("validationModalBody") as HTMLDivElement;
 const closeValidationBtn = document.getElementById("closeValidationBtn") as HTMLButtonElement;
 const closeValidationFooterBtn = document.getElementById("closeValidationFooterBtn") as HTMLButtonElement;
+const sigPopover = document.getElementById("sigPopover") as HTMLDivElement;
+const sigPopoverContent = document.getElementById("sigPopoverContent") as HTMLDivElement;
+const closeSigPopoverBtn = document.getElementById("closeSigPopoverBtn") as HTMLButtonElement;
 
 const reasonComboWrap = document.getElementById("reasonComboWrap") as HTMLDivElement;
 const reasonField = document.getElementById("reasonField") as HTMLInputElement;
@@ -255,13 +261,131 @@ function formatNowCR(): string {
   return `${cr.getUTCFullYear()}-${pad(cr.getUTCMonth() + 1)}-${pad(cr.getUTCDate())} ${pad(cr.getUTCHours())}:${pad(cr.getUTCMinutes())} -06:00`;
 }
 
-// ---------- Health & Signer UI (Progressive Staged Check Animation) ----------
+// ---------- Health & Signer UI (Progressive Staged Check + Silent Live Auto-Polling) ----------
 let healthCheckSeq = 0;
+let lastHealthFingerprint = "";
+let healthPollBusy = false;
+
+function healthFingerprint(h: HealthStatus): string {
+  return [
+    h.ready,
+    h.drivers_ok,
+    h.detected_drivers.map((d) => `${d.name}:${d.cards_found}`).join(","),
+    h.reader_ok,
+    h.bccr_ok,
+    h.signers.map((s) => `${s.pkcs11_path}#${s.slot_index}:${s.cn}`).join(","),
+  ].join("|");
+}
+
+function renderDriversDetailHtml(h: HealthStatus, driverDetail: string): string {
+  const driverCount = h.detected_drivers.length;
+  if (driverCount <= 1) return escapeHtml(driverDetail);
+  const listHtml = h.detected_drivers
+    .map(
+      (d) =>
+        `<div class="flex items-center justify-between gap-2 text-[11px] py-0.5"><span class="font-mono text-slate-700 truncate">${escapeHtml(d.name)}</span><span class="shrink-0 ${d.cards_found > 0 ? "text-emerald-600 font-medium" : "text-slate-400"}">${d.cards_found > 0 ? `${d.cards_found} tarj.` : "—"}</span></div>`
+    )
+    .join("");
+  return `
+    <button id="toggleDriversBtn" type="button" class="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer">
+      <span>${escapeHtml(driverDetail)}</span>
+      <svg id="driversChevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" class="transition-transform duration-150"><polyline points="9 6 15 12 9 18"/></svg>
+    </button>
+    <div id="driversSummaryList" class="hidden mt-1.5 pt-1.5 border-t border-slate-100 space-y-0.5">${listHtml}</div>`;
+}
+
+function wireDriversToggle() {
+  const tBtn = document.getElementById("toggleDriversBtn");
+  const listEl = document.getElementById("driversSummaryList");
+  const chevEl = document.getElementById("driversChevron");
+  tBtn?.addEventListener("click", () => {
+    const opened = listEl?.classList.toggle("hidden") === false;
+    if (chevEl) chevEl.style.transform = opened ? "rotate(90deg)" : "";
+  });
+}
+
+function applyHealthFinalState(h: HealthStatus) {
+  overallStatusBadge.className = h.ready
+    ? "text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+    : "text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200/80";
+  overallStatusBadge.textContent = h.summary;
+
+  gutterRetryBtn.style.display = h.ready ? "none" : "inline-flex";
+
+  if (!h.ready) {
+    if (!h.drivers_ok) {
+      recoveryTitle.textContent = "Drivers de Firma Digital no encontrados";
+      recoveryDesc.textContent = "Instale los drivers oficiales del BCCR (soportefirmadigital.com) y vuelva a verificar.";
+    } else if (!h.reader_ok) {
+      recoveryTitle.textContent = "Tarjeta Firma Digital no detectada";
+      recoveryDesc.textContent = "Conecte el lector USB e inserte su tarjeta para habilitar la firma.";
+    } else {
+      recoveryTitle.textContent = "Sin conexión con el BCCR";
+      recoveryDesc.textContent = "No se pudo obtener la hora oficial del Banco Central. Verifique su conexión a internet.";
+    }
+    recoveryCard.classList.remove("hidden");
+  } else {
+    recoveryCard.classList.add("hidden");
+  }
+
+  renderSignerUI();
+  renderPendingStamps();
+  updateSignButtonState();
+}
+
+function applyHealthInPlace(h: HealthStatus) {
+  const driverCount = h.detected_drivers.length;
+  const driverDetail = !h.drivers_ok
+    ? "No instalados"
+    : driverCount === 1
+      ? "Instalados"
+      : `${driverCount} detectados`;
+  const cardDetail = h.signers.length === 0
+    ? "Sin tarjeta"
+    : h.signers.length === 1
+      ? "1 tarjeta"
+      : `${h.signers.length} tarjetas`;
+
+  const items = [
+    { ok: h.drivers_ok, detail: driverDetail },
+    { ok: h.reader_ok, detail: cardDetail },
+    { ok: h.bccr_ok, detail: h.bccr_ok ? "En línea" : "Sin conexión" },
+  ];
+
+  for (let i = 0; i < items.length; i++) {
+    const dot = document.getElementById(`prereqDot${i}`);
+    const line = document.getElementById(`prereqLine${i}`);
+    const det = document.getElementById(`prereqDetail${i}`);
+    if (dot) {
+      dot.className = `w-2.5 h-2.5 rounded-full relative z-10 transition-all duration-300 ${
+        items[i].ok
+          ? "bg-emerald-500 ring-4 ring-emerald-500/15"
+          : "bg-rose-500 ring-4 ring-rose-500/15"
+      }`;
+    }
+    if (line) {
+      line.className = `w-[1.5px] h-8 -mb-3.5 transition-colors duration-300 ${
+        items[i].ok ? "bg-emerald-400/50" : "bg-rose-200"
+      }`;
+    }
+    if (det) {
+      if (i === 0 && driverCount > 1) {
+        det.innerHTML = renderDriversDetailHtml(h, driverDetail);
+        wireDriversToggle();
+      } else {
+        det.textContent = items[i].detail;
+      }
+      det.classList.remove("opacity-0");
+      det.classList.add("opacity-100");
+    }
+  }
+  applyHealthFinalState(h);
+}
 
 function renderHealthSkeleton() {
-  overallStatusBadge.className = "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 pulse-soft";
+  overallStatusBadge.className = "text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 pulse-soft";
   overallStatusBadge.textContent = "Conectando…";
-  gutterRetryBtn.classList.add("hidden");
+  gutterRetryBtn.style.display = "none";
   recoveryCard.classList.add("hidden");
 
   const labels = ["Drivers", "Lector USB", "Conexión BCCR"];
@@ -289,12 +413,14 @@ function sleep(ms: number): Promise<void> {
 
 async function refreshHealth() {
   const seq = ++healthCheckSeq;
+  healthPollBusy = true;
   renderHealthSkeleton();
 
   try {
     const res = await invoke<HealthStatus>("check_health");
     if (seq !== healthCheckSeq) return;
     health = res;
+    lastHealthFingerprint = healthFingerprint(res);
     if (health.signers.length > 0 && activeSignerKey === null) {
       activeSignerKey = signerKeyOf(health.signers[0]);
     }
@@ -328,33 +454,18 @@ async function refreshHealth() {
         dot.className = `w-2.5 h-2.5 rounded-full relative z-10 transition-all duration-300 ${
           items[i].ok
             ? "bg-emerald-500 ring-4 ring-emerald-500/15"
-            : "bg-amber-500 ring-4 ring-amber-500/20 pulse-soft"
+            : "bg-rose-500 ring-4 ring-rose-500/15"
         }`;
       }
-      if (line && items[i].ok) {
-        line.className = "w-[1.5px] h-8 bg-emerald-400/50 -mb-3.5 transition-colors duration-300";
+      if (line) {
+        line.className = `w-[1.5px] h-8 -mb-3.5 transition-colors duration-300 ${
+          items[i].ok ? "bg-emerald-400/50" : "bg-rose-200"
+        }`;
       }
       if (det) {
         if (i === 0 && driverCount > 1) {
-          const listHtml = health.detected_drivers
-            .map(
-              (d) =>
-                `<div class="flex items-center justify-between gap-2 text-[11px] py-0.5"><span class="font-mono text-slate-700 truncate">${escapeHtml(d.name)}</span><span class="shrink-0 ${d.cards_found > 0 ? "text-emerald-600 font-medium" : "text-slate-400"}">${d.cards_found > 0 ? `${d.cards_found} tarj.` : "—"}</span></div>`
-            )
-            .join("");
-          det.innerHTML = `
-            <button id="toggleDriversBtn" type="button" class="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer">
-              <span>${driverDetail}</span>
-              <svg id="driversChevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" class="transition-transform duration-150"><polyline points="9 6 15 12 9 18"/></svg>
-            </button>
-            <div id="driversSummaryList" class="hidden mt-1.5 pt-1.5 border-t border-slate-100 space-y-0.5">${listHtml}</div>`;
-          const tBtn = document.getElementById("toggleDriversBtn");
-          const listEl = document.getElementById("driversSummaryList");
-          const chevEl = document.getElementById("driversChevron");
-          tBtn?.addEventListener("click", () => {
-            const opened = listEl?.classList.toggle("hidden") === false;
-            if (chevEl) chevEl.style.transform = opened ? "rotate(90deg)" : "";
-          });
+          det.innerHTML = renderDriversDetailHtml(health, driverDetail);
+          wireDriversToggle();
         } else {
           det.textContent = items[i].detail;
         }
@@ -365,35 +476,35 @@ async function refreshHealth() {
 
     await sleep(140);
     if (seq !== healthCheckSeq) return;
-
-    overallStatusBadge.className = health.ready
-      ? "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-      : "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80";
-    overallStatusBadge.textContent = health.summary;
-
-    gutterRetryBtn.classList.toggle("hidden", health.ready);
-
-    if (!health.ready) {
-      if (!health.drivers_ok) {
-        recoveryTitle.textContent = "Drivers de Firma Digital no encontrados";
-        recoveryDesc.textContent = "Instale los drivers oficiales del BCCR (soportefirmadigital.com) y vuelva a verificar.";
-      } else if (!health.reader_ok) {
-        recoveryTitle.textContent = "Tarjeta Firma Digital no detectada";
-        recoveryDesc.textContent = "Conecte el lector USB e inserte su tarjeta para habilitar la firma.";
-      } else {
-        recoveryTitle.textContent = "Sin conexión con el BCCR";
-        recoveryDesc.textContent = "No se pudo obtener la hora oficial del Banco Central. Verifique su conexión a internet.";
-      }
-      recoveryCard.classList.remove("hidden");
-    } else {
-      recoveryCard.classList.add("hidden");
-    }
-
-    renderSignerUI();
-    renderPendingStamps();
-    updateSignButtonState();
+    applyHealthFinalState(health);
   } catch (err) {
     console.error("Health check failed:", err);
+  } finally {
+    healthPollBusy = false;
+  }
+}
+
+async function silentPollHealth() {
+  // Never poll while a signing modal/operation is active or another check is running
+  if (healthPollBusy || !signModal.classList.contains("hidden")) return;
+  healthPollBusy = true;
+  try {
+    const res = await invoke<HealthStatus>("check_health");
+    const fp = healthFingerprint(res);
+    if (fp !== lastHealthFingerprint) {
+      health = res;
+      lastHealthFingerprint = fp;
+      if (health.signers.length > 0 && !health.signers.some((s) => signerKeyOf(s) === activeSignerKey)) {
+        activeSignerKey = signerKeyOf(health.signers[0]);
+      } else if (health.signers.length === 0) {
+        activeSignerKey = null;
+      }
+      applyHealthInPlace(health);
+    }
+  } catch {
+    // Ignore transient poll errors silently
+  } finally {
+    healthPollBusy = false;
   }
 }
 
@@ -597,6 +708,35 @@ async function renderPdfPages() {
 
     pageEl.appendChild(canvas);
     pageEl.appendChild(ghost);
+
+    // Interactive transparent hotspots over existing visible signature stamps (double-click to inspect)
+    existingSignatures
+      .filter((s) => s.page === pageNum && s.rect !== null)
+      .forEach((sig) => {
+        const [llx, lly, urx, ury] = sig.rect!;
+        const x1 = Math.min(llx, urx) * scale;
+        const y1 = (unscaledVp.height - Math.max(lly, ury)) * scale;
+        const w = Math.abs(urx - llx) * scale;
+        const h = Math.abs(ury - lly) * scale;
+        if (w < 8 || h < 8) return;
+
+        const hotspot = document.createElement("div");
+        hotspot.className =
+          "existing-sig-hotspot absolute rounded-[3px] border border-transparent hover:border-slate-400/70 hover:bg-slate-900/[0.03] transition-colors cursor-pointer z-[5]";
+        hotspot.style.left = `${x1}px`;
+        hotspot.style.top = `${y1}px`;
+        hotspot.style.width = `${w}px`;
+        hotspot.style.height = `${h}px`;
+        hotspot.title = "Doble clic para ver detalles de la firma";
+
+        hotspot.addEventListener("dblclick", (e) => {
+          if (stampMode) return;
+          e.stopPropagation();
+          openSigPopover(sig, hotspot.getBoundingClientRect());
+        });
+        pageEl.appendChild(hotspot);
+      });
+
     wrapper.appendChild(pageEl);
     fragment.appendChild(wrapper);
 
@@ -1025,6 +1165,90 @@ function closeValidationModal() {
   validationModal.classList.add("hidden");
 }
 
+function closeSigPopover() {
+  sigPopover.classList.remove("open");
+}
+
+function openSigPopover(sig: ExistingSignature, anchorRect: DOMRect) {
+  const miniCheck = (ok: boolean, label: string) => `
+    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium ${
+      ok ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80" : "bg-amber-50 text-amber-700 border border-amber-200/80"
+    }">${ok ? "✓" : "!"} ${label}</span>`;
+
+  sigPopoverContent.innerHTML = `
+    <div class="flex items-start justify-between gap-2 pr-2">
+      <div class="min-w-0">
+        <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(sig.signer_name ?? sig.field_name)}</div>
+        ${sig.signer_id ? `<div class="text-[11px] font-mono text-slate-500 mt-0.5">${escapeHtml(sig.signer_id)}</div>` : ""}
+      </div>
+      <span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+        sig.is_valid_overall
+          ? "bg-emerald-500/15 text-emerald-700"
+          : "bg-amber-500/15 text-amber-700"
+      }">${escapeHtml(sig.status)}</span>
+    </div>
+
+    <div class="rounded-[10px] border border-slate-100 bg-slate-50/90 px-3 py-2 space-y-1.5 text-[11px]">
+      <div class="flex justify-between gap-2"><span class="text-slate-500">Fecha</span><span class="font-mono text-slate-800 text-right">${escapeHtml(sig.signing_time ?? "Fecha certificada")}</span></div>
+      <div class="flex justify-between gap-2"><span class="text-slate-500">Estándar</span><span class="font-mono font-semibold text-slate-800">${escapeHtml(sig.pades_level)}</span></div>
+      ${sig.reason ? `<div class="flex justify-between gap-2"><span class="text-slate-500 shrink-0">Razón</span><span class="text-slate-800 text-right truncate" title="${escapeHtml(sig.reason)}">${escapeHtml(sig.reason)}</span></div>` : ""}
+      ${sig.trust_anchor ? `<div class="flex justify-between gap-2"><span class="text-slate-500 shrink-0">Emisor raíz</span><span class="text-slate-700 text-right truncate">${escapeHtml(sig.trust_anchor)}</span></div>` : ""}
+    </div>
+
+    <div class="flex flex-wrap gap-1.5">
+      ${miniCheck(sig.integrity_ok, "Integridad")}
+      ${miniCheck(sig.cert_valid, "Vigencia")}
+      ${miniCheck(sig.chain_trusted, "Cadena BCCR")}
+      ${miniCheck(sig.timestamp_ok, "Estampa")}
+    </div>
+
+    <div class="pt-1 border-t border-slate-100 flex justify-end">
+      <button id="sigPopoverFullBtn" type="button" class="text-[11px] font-semibold text-slate-700 hover:text-slate-950 underline underline-offset-2 cursor-pointer">Ver validación completa ›</button>
+    </div>`;
+
+  document.getElementById("sigPopoverFullBtn")?.addEventListener("click", () => {
+    closeSigPopover();
+    openValidationModal();
+  });
+
+  // Measure actual popover size off-opacity, then clamp cleanly inside the viewport (flip up/down)
+  sigPopover.classList.remove("open");
+  sigPopover.style.left = "0px";
+  sigPopover.style.top = "0px";
+  const popW = sigPopover.offsetWidth || 320;
+  const popH = sigPopover.offsetHeight || 220;
+  const margin = 12;
+  const gap = 10;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  // Prefer below the stamp; if not enough room below, flip cleanly above the stamp
+  const spaceBelow = vh - anchorRect.bottom - margin;
+  const spaceAbove = anchorRect.top - margin;
+  let top: number;
+  let originY: string;
+
+  if (spaceBelow >= popH + gap || spaceBelow >= spaceAbove) {
+    top = Math.min(vh - popH - margin, anchorRect.bottom + gap);
+    originY = "top";
+  } else {
+    top = Math.max(margin, anchorRect.top - popH - gap);
+    originY = "bottom";
+  }
+
+  // Center horizontally on the stamp, clamped strictly within [margin, vw - popW - margin]
+  const stampCenterX = anchorRect.left + anchorRect.width / 2;
+  const left = Math.max(margin, Math.min(vw - popW - margin, stampCenterX - popW / 2));
+  const originX = `${Math.max(12, Math.min(popW - 12, stampCenterX - left))}px`;
+
+  sigPopover.style.left = `${Math.round(left)}px`;
+  sigPopover.style.top = `${Math.round(top)}px`;
+  sigPopover.style.transformOrigin = `${originX} ${originY}`;
+
+  requestAnimationFrame(() => sigPopover.classList.add("open"));
+}
+
 function openSignaturesDrawer() {
   openValidationModal();
 }
@@ -1173,6 +1397,8 @@ document.getElementById("closeDoneBannerBtn")!.addEventListener("click", () => {
 validationBackdrop.addEventListener("click", closeValidationModal);
 closeValidationBtn.addEventListener("click", closeValidationModal);
 closeValidationFooterBtn.addEventListener("click", closeValidationModal);
+closeSigPopoverBtn.addEventListener("click", closeSigPopover);
+pdfScrollViewport.addEventListener("scroll", closeSigPopover, { passive: true });
 revealFolderBtn.addEventListener("click", () => {
   if (lastSignedPath) invoke("reveal_in_explorer", { path: lastSignedPath });
 });
@@ -1208,6 +1434,9 @@ signerPickerBtn.addEventListener("click", () => {
 document.addEventListener("click", (e) => {
   if (!signerPickerWrap.contains(e.target as Node)) signerMenu.classList.add("hidden");
   if (!reasonComboWrap.contains(e.target as Node)) reasonMenu.classList.add("hidden");
+  if (sigPopover.classList.contains("open") && !sigPopover.contains(e.target as Node)) {
+    closeSigPopover();
+  }
 });
 
 document.addEventListener("keydown", (e) => {
@@ -1242,6 +1471,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeDrawer();
     closeValidationModal();
+    closeSigPopover();
     signerMenu.classList.add("hidden");
     reasonMenu.classList.add("hidden");
     if (stampMode) {
@@ -1266,8 +1496,11 @@ listen<{ paths: string[] }>("tauri://drag-drop", (event) => {
   if (pdf) openPdfByPath(pdf);
 });
 
-// Startup: check health + check if app was launched by dropping a PDF onto the .exe
+// Startup: check health + silent auto-poll every 5s + instant online/offline Wi-Fi listeners
 refreshHealth();
+window.setInterval(silentPollHealth, 5000);
+window.addEventListener("online", () => void silentPollHealth());
+window.addEventListener("offline", () => void silentPollHealth());
 invoke<string | null>("get_initial_pdf_path").then((p) => {
   if (p) openPdfByPath(p);
 });

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidad — Firmador Digital CR</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="icon" href="./favicon.ico" sizes="any" />
+  <meta name="description" content="Política de privacidad de Firmador Digital CR: procesamiento 100% local, cero telemetría, cero recopilación de datos personales." />
+  <style>
+    :root {
+      --navy: #1b2432;
+      --navy-deep: #131a26;
+      --emerald: #059669;
+      --bg: #ffffff;
+      --card: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    .header {
+      background: radial-gradient(circle at 18% 50%, #243247 0%, #1b2432 55%, #131a26 100%);
+      color: #ffffff;
+      padding: 40px 24px;
+    }
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .back {
+      display: inline-block;
+      color: #94a3b8;
+      text-decoration: none;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .back:hover { color: #ffffff; }
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+    .updated {
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    main {
+      padding: 48px 24px 64px;
+    }
+    .summary-box {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 32px;
+      color: #065f46;
+      font-size: 14px;
+    }
+    h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin: 28px 0 10px;
+      color: var(--navy);
+    }
+    p, li {
+      font-size: 15px;
+      color: #334155;
+      margin-bottom: 12px;
+    }
+    ul {
+      padding-left: 22px;
+      margin-bottom: 16px;
+    }
+    a {
+      color: var(--emerald);
+      text-decoration: none;
+    }
+    a:hover { text-decoration: underline; }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 24px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <a class="back" href="./">← Volver a Firmador Digital CR</a>
+      <h1>Política de Privacidad</h1>
+      <p class="updated">Última actualización: diciembre 2026</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <div class="summary-box">
+        <strong>Resumen:</strong> Firmador Digital CR funciona 100% de manera local en su computadora. No recopila, almacena ni transmite datos personales, documentos, PIN ni telemetría a ningún servidor propio ni de terceros.
+      </div>
+
+      <h2>1. Procesamiento local de documentos y credenciales</h2>
+      <p>Todos los documentos que usted abre, visualiza, firma o valida en Firmador Digital CR permanecen estrictamente en su dispositivo local. El software nunca sube sus archivos a servidores externos.</p>
+      <p>El PIN de su tarjeta de Firma Digital se utiliza exclusivamente en memoria para autenticarse contra el controlador PKCS#11 oficial de su tarjeta inteligente y nunca se guarda en disco ni se transmite por red.</p>
+
+      <h2>2. Conexiones de red estrictamente necesarias</h2>
+      <p>La aplicación únicamente realiza conexiones salientes hacia la infraestructura oficial del Banco Central de Costa Rica (BCCR / SINPE) cuando usted firma un documento, con el fin exclusivo de:</p>
+      <ul>
+        <li>Solicitar la estampa de tiempo oficial (TSA / RFC 3161), enviando únicamente el resumen criptográfico (hash SHA-256) de la firma — nunca el contenido del documento.</li>
+        <li>Descargar las listas de revocación de certificados (CRL) y certificados de la jerarquía nacional necesarios para validez a largo plazo (PAdES-B-LTA / XAdES-B-LTA / XAdES-X-L).</li>
+      </ul>
+
+      <h2>3. Cero telemetría y cero seguimiento</h2>
+      <p>Firmador Digital CR no incluye analítica, rastreadores, publicidad, cuentas de usuario ni reportes automáticos de uso.</p>
+
+      <h2>4. Código abierto y transparencia</h2>
+      <p>El código fuente completo es público y auditable en <a href="https://github.com/Endo/firmador-digital-cr" target="_blank" rel="noopener">github.com/Endo/firmador-digital-cr</a> bajo licencias MIT / Apache-2.0.</p>
+
+      <h2>5. Contacto</h2>
+      <p>Si tiene consultas sobre esta política de privacidad, puede abrir una incidencia en el repositorio oficial del proyecto en <a href="https://github.com/Endo/firmador-digital-cr/issues" target="_blank" rel="noopener">GitHub Issues</a>.</p>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      Firmador Digital CR — Software libre y gratuito para la Firma Digital de Costa Rica.
+    </div>
+  </footer>
+</body>
+</html>

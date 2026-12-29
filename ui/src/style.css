@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+:root {
+  --navy: #1b2432;
+  --navy-hover: #243044;
+  --navy-soft: rgba(27, 36, 50, 0.08);
+  --emerald: #059669;
+  --emerald-dark: #047857;
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --text-muted: #64748b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.studio-canvas {
+  background: radial-gradient(circle at 50% 25%, #222e42 0%, #161e2c 65%, #111824 100%);
+}
+
+.paper-sheet {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 10px 28px -6px rgba(0, 0, 0, 0.25),
+    0 24px 48px -14px rgba(0, 0, 0, 0.22);
+}
+
+.focus-ring:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.tactile-btn {
+  transition: transform 120ms ease-out, opacity 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+}
+.tactile-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.btn-primary-sign {
+  background: linear-gradient(180deg, #059669 0%, #047857 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 2px 6px rgba(4, 120, 87, 0.28),
+    0 8px 20px -6px rgba(4, 120, 87, 0.45);
+}
+.btn-primary-sign:hover:not(:disabled) {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+}
+
+/* Unified scrollbar — native bar hidden, right P1-PN track handles scrubbing + signature markers */
+.pdf-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.pdf-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Slide-over drawer */
+.drawer-panel {
+  transform: translateX(100%);
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.drawer-open .drawer-panel {
+  transform: translateX(0);
+}
+.drawer-backdrop {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.drawer-open .drawer-backdrop {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@keyframes shakeX {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+.shake {
+  animation: shakeX 280ms ease-out;
+}
+
+@keyframes pulseSoft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.pulse-soft {
+  animation: pulseSoft 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-panel,
+  .drawer-backdrop,
+  .tactile-btn {
+    transition: none !important;
+  }
+  .shake,
+  .pulse-soft {
+    animation: none !important;
+  }
+}

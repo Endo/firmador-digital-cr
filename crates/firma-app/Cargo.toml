@@ -1,0 +1,33 @@
+[package]
+name = "firma-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Dual-mode desktop GUI + CLI PAdES-B-LTA signer for Costa Rica Firma Digital"
+
+[[bin]]
+name = "firmador-digital-cr"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+firma-core = { path = "../firma-core" }
+anyhow.workspace = true
+tokio.workspace = true
+clap.workspace = true
+rpassword.workspace = true
+zeroize.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+rfd.workspace = true
+tauri.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

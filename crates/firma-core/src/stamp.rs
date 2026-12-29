@@ -15,6 +15,35 @@ pub const DEFAULT_STAMP_HEIGHT: f32 = 34.0;
 /// Default fixed height (in PDF points) when a reason (`Motivo`) line is included.
 pub const DEFAULT_STAMP_HEIGHT_WITH_REASON: f32 = 42.0;
 
+/// Maximum allowed length for the signing `Razón` field (fits all 6 official GAUDI reasons).
+pub const MAX_REASON_LEN: usize = 80;
+
+/// Sanitize a signing `Razón` string:
+/// - Strips emojis, control characters, newlines, and raw `< > \ { }` characters
+/// - Allows printable Spanish/Latin text and standard punctuation only
+/// - Truncates cleanly to `MAX_REASON_LEN` (80 chars)
+pub fn sanitize_reason(input: &str) -> Option<String> {
+    let cleaned: String = input
+        .chars()
+        .filter(|&c| {
+            c.is_ascii_alphanumeric()
+                || matches!(
+                    c,
+                    ' ' | ',' | '.' | ';' | ':' | '-' | '/' | '(' | ')' | '#' | '%' | '°'
+                        | 'á' | 'é' | 'í' | 'ó' | 'ú' | 'ü' | 'ñ'
+                        | 'Á' | 'É' | 'Í' | 'Ó' | 'Ú' | 'Ü' | 'Ñ'
+                )
+        })
+        .take(MAX_REASON_LEN)
+        .collect();
+    let trimmed = cleaned.trim().to_string();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
+    }
+}
+
 pub struct CostaRicaStampRenderer {
     pub signer_name: String,
     pub date_str: String,
@@ -51,12 +80,12 @@ impl AppearanceRenderer for CostaRicaStampRenderer {
         ];
 
         if let Some(ref reason) = self.reason {
-            if !reason.trim().is_empty() {
+            if let Some(clean) = sanitize_reason(reason) {
                 lines.push((
                     "/F1",
                     6.4,
                     (0.45, 0.45, 0.48),
-                    format!("Motivo: {}", reason.trim()),
+                    format!("Razón: {}", clean),
                 ));
             }
         }
@@ -170,6 +199,9 @@ fn pdf_escape(s: &str) -> String {
             '(' => out.push_str("\\("),
             ')' => out.push_str("\\)"),
             '\u{00B7}' => out.push_str("\\267"), // WinAnsi middle dot ·
+            '°' => out.push_str("\\260"),
+            'ü' => out.push_str("\\374"),
+            'Ü' => out.push_str("\\334"),
             'á' => out.push_str("\\341"),
             'é' => out.push_str("\\351"),
             'í' => out.push_str("\\355"),

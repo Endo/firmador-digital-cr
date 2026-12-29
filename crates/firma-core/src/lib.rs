@@ -9,6 +9,7 @@
 pub mod bccr;
 pub mod card;
 pub mod error;
+pub mod health;
 pub mod pdf;
 pub mod stamp;
 

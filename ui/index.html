@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>firmador-digital-cr</title>
+</head>
+<body>
+  <div id="app" class="relative h-screen w-screen flex flex-col bg-white text-slate-900 overflow-hidden">
+
+    <!-- TOP TOOLBAR -->
+    <header class="px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 bg-white">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="openPdfBtn" class="focus-ring tactile-btn h-10 px-3.5 rounded-[10px] border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-900 inline-flex items-center gap-2 shrink-0 cursor-pointer">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>
+          </svg>
+          <span>Abrir PDF</span>
+        </button>
+
+        <!-- Hidden when no PDF is loaded -->
+        <div id="loadedDocMeta" class="hidden flex items-center gap-3 min-w-0">
+          <span class="w-px h-5 bg-slate-200 shrink-0"></span>
+          <span id="docFileName" class="text-xs font-medium truncate text-slate-900"></span>
+          <span id="topPageIndicator" class="text-xs font-mono text-slate-500 shrink-0">Pág 1 / 1</span>
+          <button id="sigCountPill" class="hidden focus-ring tactile-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs shrink-0 cursor-pointer">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-500 shrink-0">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+            </svg>
+            <span id="sigCountText">0 firmas previas</span>
+            <span class="text-slate-400">›</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Firmante activo (chevron hidden unless 2+ signers) -->
+      <div class="relative shrink-0" id="signerPickerWrap">
+        <button id="signerPickerBtn" aria-haspopup="listbox" aria-expanded="false" class="focus-ring tactile-btn h-10 pl-2.5 pr-3 rounded-[10px] border border-slate-200 bg-slate-50 text-xs flex items-center gap-2.5">
+          <span id="signerAvatar" class="w-6 h-6 rounded-full text-[11px] font-bold text-white flex items-center justify-center shrink-0" style="background: var(--navy);">--</span>
+          <div class="text-left leading-tight">
+            <div class="text-[10px] uppercase tracking-wider font-semibold text-slate-500">Firmante activo</div>
+            <div id="signerBtnName" class="text-xs font-semibold text-slate-900 max-w-[210px] truncate">Buscando tarjeta…</div>
+          </div>
+          <svg id="signerChevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="hidden text-slate-500 ml-1 shrink-0"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+
+        <div id="signerMenu" role="listbox" class="hidden absolute right-0 mt-2 w-[310px] rounded-[14px] border border-slate-200 bg-white p-1.5 shadow-2xl z-30">
+          <div class="px-2.5 py-1.5 text-[11px] font-medium text-slate-500">Certificados detectados</div>
+          <div id="signerOptions" class="space-y-1"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- MIDDLE: DEEP MIDNIGHT NAVY STUDIO -->
+    <section class="relative flex-1 min-h-0 flex studio-canvas overflow-hidden">
+
+      <!-- LEFT GUTTER: Estado Card -->
+      <aside class="hidden lg:flex w-[212px] shrink-0 flex-col justify-between p-5 pointer-events-none select-none text-slate-200">
+        <div class="pointer-events-auto rounded-[14px] border border-white/10 bg-white/[0.04] p-4 space-y-3.5 shadow-lg">
+          <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Estado</span>
+            <span id="overallStatusBadge" class="text-[11px] font-semibold text-slate-300">Verificando…</span>
+          </div>
+          <div id="verticalPrereqSpine" class="space-y-3"></div>
+          <button id="gutterRetryBtn" class="hidden focus-ring tactile-btn w-full h-9 rounded-[8px] border border-amber-400/50 bg-white/[0.06] text-xs font-medium text-white hover:bg-white/[0.12] cursor-pointer">
+            Reintentar
+          </button>
+        </div>
+      </aside>
+
+      <!-- CENTER: Scrollable PDF Viewport -->
+      <div id="pdfScrollViewport" class="pdf-scroll flex-1 overflow-y-auto px-4 sm:px-8 py-7 flex flex-col items-center gap-8">
+
+        <!-- Inline Error Recovery Card -->
+        <div id="recoveryCard" class="hidden w-full max-w-[600px] rounded-[14px] border border-amber-400/45 bg-slate-900/90 text-white p-4 flex items-center justify-between gap-4 shadow-xl">
+          <div class="space-y-1 min-w-0">
+            <div id="recoveryTitle" class="text-sm font-semibold"></div>
+            <p id="recoveryDesc" class="text-xs text-slate-300"></p>
+          </div>
+          <button id="recoveryRetryBtn" class="focus-ring tactile-btn shrink-0 px-4 h-10 rounded-[10px] border border-white/20 bg-white/10 hover:bg-white/15 text-xs font-medium text-white cursor-pointer">
+            Verificar
+          </button>
+        </div>
+
+        <!-- EMPTY DROPZONE -->
+        <div id="emptyDropzone" class="my-auto w-full max-w-[440px]">
+          <button id="dropzoneBtn" class="focus-ring group w-full text-center rounded-[20px] border-2 border-dashed border-slate-300 hover:border-emerald-600 bg-white p-10 shadow-2xl transition cursor-pointer">
+            <div class="w-12 h-12 rounded-[12px] mx-auto flex items-center justify-center mb-4 group-hover:scale-105 transition text-white" style="background: var(--navy);">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/>
+              </svg>
+            </div>
+            <div class="text-base font-semibold tracking-tight text-slate-900">Arrastre un PDF para firmar</div>
+            <p class="text-xs text-slate-500 mt-2 mb-6">Coloque una o varias firmas en cualquier página · PAdES-B-LTA.</p>
+            <span class="inline-flex items-center justify-center h-11 px-6 rounded-[12px] text-sm font-semibold text-white" style="background: var(--navy);">
+              Seleccionar PDF
+            </span>
+          </button>
+        </div>
+
+        <!-- RENDERED PDF PAGES -->
+        <div id="pagesContainer" class="hidden w-full flex flex-col items-center gap-8 pb-6"></div>
+      </div>
+
+      <!-- RIGHT GUTTER: Unified Scrollbar + Signature Track -->
+      <aside id="rightDocTrack" class="invisible hidden sm:flex w-[64px] shrink-0 flex-col items-center py-7 pr-3 select-none">
+        <div class="text-[10px] font-mono text-slate-400 mb-2">P1</div>
+        <div id="docTrackLine" class="relative flex-1 w-[4px] rounded-full bg-white/15 cursor-pointer">
+          <div id="docViewportThumb" class="absolute left-[-2px] w-[8px] rounded-full bg-white/45 hover:bg-white/65 transition-colors cursor-grab active:cursor-grabbing" style="top: 0%; height: 48%;"></div>
+          <div id="docTrackMarkers" class="absolute inset-0"></div>
+        </div>
+        <div id="docTrackEndLabel" class="text-[10px] font-mono text-slate-400 mt-2">P1</div>
+      </aside>
+    </section>
+
+    <!-- DEDICATED NON-OVERLAPPING BOTTOM BAR -->
+    <footer id="bottomActionBar" class="hidden shrink-0 border-t border-slate-200 bg-white px-5 py-3 space-y-2.5">
+      <!-- Completion Banner -->
+      <div id="doneBanner" class="hidden rounded-[12px] border border-emerald-500/40 bg-emerald-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-900">
+        <div class="flex items-center gap-2.5">
+          <span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[11px] font-bold shrink-0">✓</span>
+          <span id="doneText"><strong>Documento firmado con éxito</strong> · PAdES-B-LTA + BCCR</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="validateSigsBtn" class="focus-ring tactile-btn h-9 px-3.5 rounded-[8px] border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+            Validar firmas
+          </button>
+          <button id="revealFolderBtn" class="focus-ring tactile-btn h-9 px-3 rounded-[8px] border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer">Ver carpeta</button>
+          <button id="openSignedBtn" class="focus-ring tactile-btn h-9 px-3.5 rounded-[8px] btn-primary-sign text-xs font-semibold cursor-pointer">Abrir PDF</button>
+        </div>
+      </div>
+
+      <!-- 3 Clean Controls: Editable GAUDI Razón + Visible/Oculta + Emerald Firmar CTA -->
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+        <div class="relative flex-1 min-w-[200px]" id="reasonComboWrap">
+          <div class="relative flex items-center">
+            <input id="reasonField" type="text" maxlength="80" autocomplete="off" aria-label="Razón de la firma" placeholder="Razón (opcional)…" class="focus-ring w-full h-12 pl-3.5 pr-16 rounded-[12px] border border-slate-300 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400" />
+            <button id="clearReasonBtn" title="Limpiar razón" class="hidden focus-ring absolute right-9 w-6 h-6 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-900 text-xs flex items-center justify-center cursor-pointer">✕</button>
+            <button id="reasonDropBtn" aria-label="Elegir razón predefinida de GAUDI" class="focus-ring absolute right-1.5 w-7 h-8 rounded-md hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+          </div>
+          <div id="reasonMenu" role="listbox" class="hidden absolute left-0 right-0 bottom-full mb-2 rounded-[12px] border border-slate-200 bg-white p-1.5 shadow-2xl z-30">
+            <div class="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+              <span>Razones oficiales (GAUDI)</span>
+              <span class="font-mono">Máx. 80 caracteres</span>
+            </div>
+            <div id="reasonOptions" class="space-y-0.5 max-h-[220px] overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <button id="toggleHideBtn" aria-pressed="false" class="focus-ring tactile-btn h-12 px-4 rounded-[12px] border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-800 inline-flex items-center gap-2 shrink-0 cursor-pointer">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span id="toggleHideLabel">Visible</span>
+        </button>
+
+        <button id="signCta" class="focus-ring tactile-btn h-12 px-6 rounded-[12px] btn-primary-sign text-sm font-semibold inline-flex items-center justify-center gap-2.5 shrink-0 cursor-pointer">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+          </svg>
+          <span id="signCtaLabel">Firmar documento</span>
+        </button>
+      </div>
+    </footer>
+
+    <!-- RIGHT-SIDE SLIDE-OVER DRAWER -->
+    <div id="drawerRoot" class="absolute inset-0 z-40 pointer-events-none">
+      <div id="drawerBackdrop" class="drawer-backdrop absolute inset-0 bg-black/65"></div>
+
+      <div class="drawer-panel pointer-events-auto absolute top-0 right-0 bottom-0 w-full max-w-[360px] bg-white border-l border-slate-200 p-6 shadow-2xl overflow-y-auto">
+        <!-- Mode A: PIN Confirmation -->
+        <div id="drawerPinView" class="hidden space-y-6">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="text-base font-semibold tracking-tight text-slate-900">Confirmar firma digital</h2>
+              <p class="text-xs text-slate-500 mt-1">Verifique el firmante antes de ingresar el PIN.</p>
+            </div>
+            <button id="closePinBtn" aria-label="Cerrar" class="focus-ring w-9 h-9 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-sm cursor-pointer">✕</button>
+          </div>
+
+          <div class="rounded-[12px] border border-slate-200 bg-slate-50 p-4 space-y-2 text-xs">
+            <div class="flex justify-between gap-2"><span class="text-slate-500">Firmante</span><span id="drawerSignerName" class="font-semibold truncate text-slate-900"></span></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-500">Identificación</span><span id="drawerSignerId" class="font-mono text-slate-700"></span></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-500">Firmas a aplicar</span><span id="drawerPosSummary" class="font-mono font-semibold text-slate-900"></span></div>
+          </div>
+
+          <div class="space-y-2">
+            <label for="drawerPinInput" class="block text-xs font-medium text-slate-800">PIN de la tarjeta seleccionada</label>
+            <input id="drawerPinInput" type="password" inputmode="numeric" placeholder="Ingrese su PIN" class="focus-ring w-full h-12 px-4 rounded-[12px] border border-slate-300 bg-slate-50 text-base tracking-[0.2em]" />
+            <p id="pinError" class="hidden text-xs text-red-600 font-medium"></p>
+            <p class="text-xs text-slate-500 pt-1">El PIN se limpia de memoria al instante y nunca se reintenta automáticamente (máx. 3 intentos en tarjeta).</p>
+          </div>
+
+          <div class="pt-4 border-t border-slate-200 flex items-center gap-3">
+            <button id="cancelPinBtn" class="focus-ring tactile-btn h-12 px-4 rounded-[12px] border border-slate-300 text-sm font-medium cursor-pointer">Cancelar</button>
+            <button id="confirmPinBtn" class="focus-ring tactile-btn flex-1 h-12 px-6 rounded-[12px] btn-primary-sign text-sm font-semibold cursor-pointer">Firmar ahora</button>
+          </div>
+        </div>
+
+        <!-- Mode B: 4-Step Vertical Spine -->
+        <div id="drawerProgressView" class="hidden space-y-6">
+          <div>
+            <h2 class="text-base font-semibold tracking-tight text-slate-900">Aplicando firma digital…</h2>
+            <p class="text-xs text-slate-500 mt-1">No retire la tarjeta hasta finalizar.</p>
+          </div>
+          <div id="verticalSpine" class="relative pl-6 space-y-5"></div>
+        </div>
+
+        <!-- Mode C: Existing Signatures Inspector -->
+        <div id="drawerSigsView" class="hidden space-y-5">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="text-base font-semibold tracking-tight text-slate-900">Firmas en el documento</h2>
+              <p class="text-xs text-slate-500 mt-1">Todas las firmas previas se preservan intactas.</p>
+            </div>
+            <button id="closeSigsBtn" aria-label="Cerrar" class="focus-ring w-9 h-9 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-sm cursor-pointer">✕</button>
+          </div>
+          <div id="sigListContainer" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAUDI-STYLE VALIDATION MODAL -->
+    <div id="validationModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div id="validationBackdrop" class="absolute inset-0 bg-slate-950/70 backdrop-blur-[2px]"></div>
+      <div class="relative w-full max-w-[580px] max-h-[84vh] flex flex-col rounded-[16px] bg-white border border-slate-200 shadow-2xl overflow-hidden">
+        <!-- Modal Header -->
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 bg-slate-50/70">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-[12px] flex items-center justify-center text-white shrink-0" style="background: var(--navy);">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+            </div>
+            <div class="min-w-0">
+              <h2 class="text-sm font-semibold tracking-tight text-slate-900">Validación de firmas digitales</h2>
+              <p id="validationDocName" class="text-xs font-mono text-slate-500 truncate mt-0.5"></p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <span id="validationOverallBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full"></span>
+            <button id="closeValidationBtn" aria-label="Cerrar" class="focus-ring w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm cursor-pointer">✕</button>
+          </div>
+        </div>
+
+        <!-- Modal Body: Signature cards with 4 GAUDI-style rows each -->
+        <div id="validationModalBody" class="p-6 overflow-y-auto space-y-4"></div>
+
+        <!-- Modal Footer -->
+        <div class="px-6 py-3.5 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
+          <span class="text-[11px] text-slate-500">Verificación criptográfica local contra jerarquía BCCR.</span>
+          <button id="closeValidationFooterBtn" class="focus-ring tactile-btn h-9 px-4 rounded-[8px] text-white text-xs font-semibold cursor-pointer" style="background: var(--navy);">Cerrar</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

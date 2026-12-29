@@ -21,3 +21,4 @@ chrono.workspace = true
 lopdf.workspace = true
 underskrift.workspace = true
 tracing.workspace = true
+serde.workspace = true

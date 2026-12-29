@@ -26,8 +26,8 @@ use x509_cert::Certificate;
 use crate::bccr::{build_bccr_trust_stores, resolve_issuer_chain, BCCR_TSA_URL};
 use crate::error::{FirmaError, Result};
 use crate::stamp::{
-    CostaRicaStampRenderer, DEFAULT_STAMP_HEIGHT, DEFAULT_STAMP_HEIGHT_WITH_REASON,
-    DEFAULT_STAMP_WIDTH,
+    sanitize_reason, CostaRicaStampRenderer, DEFAULT_STAMP_HEIGHT,
+    DEFAULT_STAMP_HEIGHT_WITH_REASON, DEFAULT_STAMP_WIDTH,
 };
 
 /// OID for `id-aa-signatureTimeStampToken` (RFC 3161 / PAdES-B-T).
@@ -75,6 +75,14 @@ impl Default for SignPdfRequest {
     }
 }
 
+/// A single visible stamp placement `(page, x, y)` in 1-based page & PDF points from bottom-left.
+#[derive(Debug, Clone, Copy)]
+pub struct StampPlacement {
+    pub page: u32,
+    pub x: f32,
+    pub y: f32,
+}
+
 /// Build a fixed-dimension stamp rectangle `[llx, lly, urx, ury]` from a 1-click `(x, y)` origin.
 pub fn stamp_rect_at(x: f32, y: f32, has_reason: bool) -> [f32; 4] {
     let h = if has_reason {
@@ -83,6 +91,34 @@ pub fn stamp_rect_at(x: f32, y: f32, has_reason: bool) -> [f32; 4] {
         DEFAULT_STAMP_HEIGHT
     };
     [x, y, x + DEFAULT_STAMP_WIDTH, y + h]
+}
+
+/// Apply one or more visible stamps (or a single invisible signature if `placements` is empty)
+/// in a single smart-card PIN session, producing full PAdES-B-LTA for each signature.
+pub async fn sign_pdf_multi_stamp(
+    pdf_bytes: &[u8],
+    signer: &dyn CryptoSigner,
+    base_req: &SignPdfRequest,
+    placements: &[StampPlacement],
+) -> Result<Vec<u8>> {
+    if placements.is_empty() {
+        return sign_pdf_one_step(pdf_bytes, signer, base_req).await;
+    }
+
+    let has_reason = base_req
+        .reason
+        .as_deref()
+        .and_then(sanitize_reason)
+        .is_some();
+
+    let mut current = pdf_bytes.to_vec();
+    for p in placements {
+        let mut step_req = base_req.clone();
+        step_req.page = p.page;
+        step_req.rect = Some(stamp_rect_at(p.x, p.y, has_reason));
+        current = sign_pdf_one_step(&current, signer, &step_req).await?;
+    }
+    Ok(current)
 }
 
 /// Sign a PDF in ONE step:
@@ -101,13 +137,15 @@ pub async fn sign_pdf_one_step(
 
     let page_zero_indexed = req.page.saturating_sub(1);
 
+    let clean_reason = req.reason.as_deref().and_then(sanitize_reason);
+
     let visible_signature = req.rect.map(|[llx, lly, urx, ury]| VisibleSignatureConfig {
         page: page_zero_indexed,
         rect: SignatureRect::Absolute { llx, lly, urx, ury },
         layout: SignatureLayout::Custom(Arc::new(CostaRicaStampRenderer {
             signer_name: req.signer_name.clone(),
             date_str: date_str.clone(),
-            reason: req.reason.clone(),
+            reason: clean_reason.clone(),
         })),
         background_color: None,
         border: None,
@@ -123,7 +161,7 @@ pub async fn sign_pdf_one_step(
         digest_algorithm: DigestAlgorithm::Sha256,
         field_name: next_signature_field_name(pdf_bytes),
         page: page_zero_indexed,
-        reason: req.reason.clone(),
+        reason: clean_reason,
         location: req.location.clone(),
         content_size: 24576, // Room for full BCCR chain + inner CMS signature timestamp
         tsa_url: Some(req.tsa_url.clone()),
@@ -191,7 +229,7 @@ pub async fn sign_pdf_one_step(
     // Step 4: Append RFC 3161 Document Timestamp from BCCR SINPE TSA (upgrades B-LT -> PAdES-B-LTA)
     let ts_opts = DocTimestampOptions {
         content_size: 16384,
-        field_name: format!("DocTimeStamp_{}", now_cr.timestamp()),
+        field_name: format!("DocTimeStamp_{}", now_cr.timestamp_millis()),
         page: page_zero_indexed,
     };
     output = add_document_timestamp(&output, &tsa, &ts_opts).await?;

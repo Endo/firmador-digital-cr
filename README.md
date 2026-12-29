@@ -173,6 +173,7 @@ target\release\firmador-digital-cr.exe
 
 - **Autor:** Alberto Mesen Blanco ([@Endo](https://github.com/Endo))
 - **Licencia:** Este proyecto es **open source** y cuenta con licencia dual bajo [**MIT**](LICENSE-MIT) **OR** [**Apache-2.0**](LICENSE-APACHE), a su elección. Contribuciones, auditorías e issues son bienvenidos.
+- **Code Signing:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Ver [`CODE_SIGNING.md`](CODE_SIGNING.md).
 
 - [x] `firma-core` + CLI (PAdES-B-LTA en un paso, validado 100% en verde en GAUDI, sello vectorial monocromático compacto)
 - [x] App de escritorio dual (`firmador-digital-cr.exe` con Tauri 2, múltiples firmas, razones oficiales GAUDI y modal de validación)

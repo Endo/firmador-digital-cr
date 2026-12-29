@@ -215,8 +215,15 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
 fn reveal_in_explorer(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer")
-            .arg(format!("/select,{path}"))
+        use std::os::windows::process::CommandExt;
+        let resolved = std::fs::canonicalize(&path)
+            .map(|p| {
+                let s = p.display().to_string();
+                s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+            })
+            .unwrap_or(path);
+        Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{resolved}\""))
             .spawn()
             .map_err(|e| format!("No se pudo abrir el Explorador: {e}"))?;
     }

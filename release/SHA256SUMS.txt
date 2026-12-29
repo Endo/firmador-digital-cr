@@ -1,1 +1,1 @@
-51753d7a65c924ef4b2e59a51396339e0bdbf0ae8ef75c5b7b4d143661759a83  firmador-digital-cr-v0.3.1.exe
+c8c2b60ed3e38f789be474e975e643c3ef8eeb201be32b44b85896c9727c099c  firmador-digital-cr-v0.3.2.exe

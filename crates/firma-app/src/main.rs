@@ -224,6 +224,18 @@ fn reveal_in_explorer(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_website() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("cmd")
+            .args(["/C", "start", "", "https://firmador.andy42.com"])
+            .spawn()
+            .map_err(|e| format!("No se pudo abrir el sitio web: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn open_in_default_viewer(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -384,7 +396,8 @@ fn main() {
             get_initial_pdf_path,
             sign_pdf_document,
             reveal_in_explorer,
-            open_in_default_viewer
+            open_in_default_viewer,
+            open_website
         ])
         .run(tauri::generate_context!())
         .expect("Error al iniciar firmador-digital-cr");

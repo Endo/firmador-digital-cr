@@ -47,7 +47,11 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build release binary
-        run: cargo build --release -p firma-app
+        shell: pwsh
+        run: |
+          $sep = [char]0x1f
+          $env:CARGO_ENCODED_RUSTFLAGS = (@("-C", "target-feature=+crt-static", "-C", "link-arg=/PDBALTPATH:firmador-digital-cr.pdb", "--remap-path-prefix=$env:USERPROFILE=/home", "--remap-path-prefix=$PWD=/src") -join $sep)
+          cargo build --release -p firma-app
 
       - name: Prepare unsigned artifact & SHA-256
         shell: pwsh

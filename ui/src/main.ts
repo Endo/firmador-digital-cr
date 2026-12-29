@@ -1104,6 +1104,9 @@ async function submitPin() {
 }
 
 // ---------- Wire Global Events ----------
+document.getElementById("brandHomeBtn")!.addEventListener("click", () => {
+  invoke("open_website");
+});
 openPdfBtn.addEventListener("click", openPdfDialog);
 dropzoneBtn.addEventListener("click", openPdfDialog);
 gutterRetryBtn.addEventListener("click", refreshHealth);

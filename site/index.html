@@ -13,9 +13,9 @@
       --navy-deep: #131a26;
       --emerald: #059669;
       --emerald-bright: #10b981;
-      --emerald-dark: #047857;
+      --emerald-soft: #ecfdf5;
       --bg: #ffffff;
-      --card: #f8fafc;
+      --surface: #f8fafc;
       --border: #e2e8f0;
       --text: #0f172a;
       --muted: #64748b;
@@ -25,17 +25,20 @@
       font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Band 1: Hero */
     .hero {
       background: radial-gradient(circle at 18% 50%, #243247 0%, #1b2432 55%, #131a26 100%);
       color: #ffffff;
-      padding: 64px 24px 72px;
-    }
-    .container {
-      max-width: 960px;
-      margin: 0 auto;
+      padding: 64px 0 72px;
     }
     .pill {
       display: inline-flex;
@@ -60,19 +63,18 @@
       font-size: clamp(2rem, 5vw, 3.1rem);
       font-weight: 700;
       letter-spacing: -0.025em;
-      margin-bottom: 16px;
     }
     .subtitle {
       font-size: 16px;
       color: #cbd5e1;
-      max-width: 640px;
+      max-width: 660px;
       margin-bottom: 28px;
     }
     .cta-row {
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 24px;
+      margin-bottom: 12px;
     }
     .btn {
       display: inline-flex;
@@ -111,175 +113,284 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       color: #94a3b8;
     }
-    .section {
-      padding: 48px 24px 64px;
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    /* Shared section headers */
+    .band {
+      padding: 64px 0;
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 24px;
-    }
-    .card {
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      background: var(--card);
-      overflow: hidden;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.08);
-    }
-    .card-body { padding: 24px; }
-    .card-header {
-      padding: 12px 20px;
+    .band-surface {
+      background: var(--surface);
       border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 13px;
-      font-weight: 600;
-      background: #ffffff;
     }
-    .card-header span:last-child {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-weight: 400;
-      font-size: 12px;
+    .band-white {
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .band-eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      margin-bottom: 6px;
+    }
+    .band-title {
+      font-size: clamp(1.35rem, 2.5vw, 1.7rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--navy);
+      margin-bottom: 8px;
+    }
+    .band-desc {
+      font-size: 15px;
       color: var(--muted);
+      max-width: 640px;
+      margin-bottom: 28px;
     }
-    h2 {
-      font-size: 14px;
-      font-weight: 600;
-      margin-bottom: 16px;
+
+    /* Band 2: Interactive Visual Walkthrough */
+    .step-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
     }
-    dl { font-size: 13px; }
-    .spec-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 10px 0;
-      border-bottom: 1px solid var(--border);
+    @media (max-width: 740px) {
+      .step-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    .spec-row:last-child { border-bottom: none; padding-bottom: 0; }
-    dt { color: var(--muted); }
-    dd { text-align: right; font-weight: 500; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
-    .ok { color: var(--emerald); font-weight: 600; }
-    pre {
-      padding: 20px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12.5px;
-      line-height: 1.7;
-      overflow-x: auto;
-      background: #0f172a;
-      color: #e2e8f0;
-      height: calc(100% - 45px);
-    }
-    .comment { color: #64748b; }
-    .notice-card {
-      margin-top: 28px;
-      border: 1px solid #cbd5e1;
-      border-left: 4px solid #2563eb;
+    .step-tab {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #ffffff;
       border-radius: 12px;
-      background: #f8fafc;
-      padding: 18px 22px;
+      padding: 12px 14px;
+      text-align: left;
+      cursor: pointer;
       display: flex;
-      gap: 14px;
-      align-items: flex-start;
+      align-items: center;
+      gap: 10px;
+      transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+      font-family: inherit;
     }
-    .notice-icon {
+    .step-tab:hover {
+      border-color: #cbd5e1;
+      background: #fcfdff;
+    }
+    .step-tab.active {
+      border-color: var(--emerald);
+      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+    }
+    .step-num {
       flex-shrink: 0;
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      background: #dbeafe;
-      color: #1d4ed8;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 700;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      margin-top: 1px;
+      transition: background-color 150ms ease, color 150ms ease;
     }
-    .notice-body h3 {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--navy);
-      margin-bottom: 4px;
+    .step-tab.active .step-num {
+      background: var(--emerald);
+      color: #ffffff;
     }
-    .notice-body p {
+    .step-label {
       font-size: 13px;
-      color: #475569;
-      line-height: 1.55;
-    }
-    .notice-body strong {
+      font-weight: 600;
       color: var(--text);
+      line-height: 1.25;
     }
-    .showcase {
-      margin-top: 48px;
-    }
-    .showcase-head {
-      margin-bottom: 20px;
-    }
-    .showcase-head h2 {
-      font-size: 18px;
-      font-weight: 700;
-      letter-spacing: -0.015em;
-      margin-bottom: 4px;
-      color: var(--navy);
-    }
-    .showcase-head p {
-      font-size: 14px;
-      color: var(--muted);
-    }
-    .shot-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 22px;
-    }
-    @media (max-width: 680px) {
-      .shot-grid { grid-template-columns: 1fr; }
-    }
-    .shot-card {
+    .stage-frame {
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 18px;
       background: #ffffff;
       overflow: hidden;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.08);
-      transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 20px 48px -20px rgba(15, 23, 42, 0.14);
+    }
+    .stage-img-wrap {
+      background: #e8eef5;
       cursor: zoom-in;
-      display: flex;
-      flex-direction: column;
-    }
-    .shot-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08), 0 14px 32px -12px rgba(15, 23, 42, 0.14);
-    }
-    .shot-img-wrap {
-      background: #eef2f6;
-      border-bottom: 1px solid var(--border);
-      aspect-ratio: 16 / 11;
+      position: relative;
       overflow: hidden;
     }
-    .shot-img-wrap img {
+    .stage-img-wrap img {
       width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: top center;
+      height: auto;
       display: block;
+      max-height: 580px;
+      object-fit: contain;
+      margin: 0 auto;
     }
-    .shot-caption {
-      padding: 16px 18px 18px;
+    .stage-bar {
+      padding: 16px 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: #ffffff;
     }
-    .shot-caption h3 {
+    .stage-caption {
       font-size: 14px;
+      color: #334155;
+      max-width: 700px;
+    }
+    .stage-caption strong {
+      color: var(--navy);
+    }
+    .stage-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .icon-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--navy);
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
       font-weight: 600;
-      color: var(--text);
-      margin-bottom: 4px;
+      transition: background-color 140ms ease, border-color 140ms ease;
     }
-    .shot-caption p {
-      font-size: 12.5px;
+    .icon-btn:hover {
+      background: #e2e8f0;
+      border-color: #cbd5e1;
+    }
+
+    /* Band 3: Specs Bento Grid (3 columns, crisp & breathable) */
+    .specs-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 780px) {
+      .specs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .specs-grid { grid-template-columns: 1fr; }
+    }
+    .spec-tile {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      background: var(--surface);
+    }
+    .spec-tile-label {
+      font-size: 12px;
       color: var(--muted);
-      line-height: 1.5;
+      margin-bottom: 6px;
     }
+    .spec-tile-val {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--navy);
+      word-break: break-word;
+    }
+    .spec-tile-val.ok {
+      color: var(--emerald);
+    }
+
+    /* Band 4: Asymmetric CLI Band */
+    .cli-layout {
+      display: grid;
+      grid-template-columns: 1fr 1.45fr;
+      gap: 32px;
+      align-items: center;
+    }
+    @media (max-width: 820px) {
+      .cli-layout { grid-template-columns: 1fr; gap: 20px; }
+    }
+    .cli-points {
+      list-style: none;
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 14px;
+      color: #334155;
+    }
+    .cli-points li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .cli-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      flex-shrink: 0;
+    }
+    .terminal {
+      border-radius: 16px;
+      overflow: hidden;
+      background: #0f172a;
+      box-shadow: 0 18px 40px -18px rgba(15, 23, 42, 0.35);
+      border: 1px solid #1e293b;
+    }
+    .terminal-bar {
+      padding: 11px 16px;
+      background: #162033;
+      border-bottom: 1px solid #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .terminal-dots {
+      display: flex;
+      gap: 6px;
+    }
+    .terminal-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #334155;
+    }
+    .terminal pre {
+      padding: 20px 22px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.75;
+      overflow-x: auto;
+      color: #e2e8f0;
+    }
+    .comment { color: #64748b; }
+
+    /* Footer */
+    footer {
+      padding: 28px 0 40px;
+      background: var(--bg);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    /* Lightbox */
     .lightbox {
       position: fixed;
       inset: 0;
-      background: rgba(15, 23, 42, 0.82);
+      background: rgba(15, 23, 42, 0.84);
       backdrop-filter: blur(6px);
       display: none;
       align-items: center;
@@ -290,22 +401,11 @@
     }
     .lightbox.open { display: flex; }
     .lightbox img {
-      max-width: min(1140px, 94vw);
-      max-height: 88vh;
+      max-width: min(1160px, 94vw);
+      max-height: 90vh;
       border-radius: 12px;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
       border: 1px solid rgba(255, 255, 255, 0.14);
-    }
-    footer {
-      margin-top: 40px;
-      padding-top: 24px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 12px;
-      color: var(--muted);
     }
   </style>
 </head>
@@ -318,12 +418,12 @@
       </div>
       <div style="display:flex;align-items:center;gap:18px;margin-bottom:18px;">
         <img src="./logo-dark.svg" alt="Firmador Digital CR" width="76" height="76" style="flex-shrink:0;" />
-        <h1 style="margin-bottom:0;">Firmador Digital CR</h1>
+        <h1>Firmador Digital CR</h1>
       </div>
       <p class="subtitle">
         Herramienta local y open source para firmar PDF, Word, Excel, PowerPoint, LibreOffice, XML y cualquier otro archivo (ASiC-E) con la Firma Digital de Costa Rica en un solo paso, sin Adobe Acrobat y sin Java.
       </p>
-      <div class="cta-row" style="margin-bottom: 10px;">
+      <div class="cta-row">
         <a class="btn btn-primary" href="https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v1.0.0.exe">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
@@ -349,109 +449,188 @@
     </div>
   </header>
 
-  <main class="section">
-    <div class="container">
-      <div class="grid">
-        <div class="card">
-          <div class="card-body">
-            <h2>Especificaciones técnicas</h2>
-            <dl>
-              <div class="spec-row"><dt>Formatos nativos</dt><dd class="mono">PDF, DOCX/XLSX/PPTX, ODF, XML</dd></div>
-              <div class="spec-row"><dt>Otros archivos</dt><dd class="mono">ASiC-E (.asice) + extracción</dd></div>
-              <div class="spec-row"><dt>Estándares</dt><dd class="mono">PAdES-B-LTA · XAdES-X-L / B-LTA</dd></div>
-              <div class="spec-row"><dt>Estampa de tiempo</dt><dd class="mono">tsa.sinpe.fi.cr (BCCR)</dd></div>
-              <div class="spec-row"><dt>Validación</dt><dd class="ok">4/4 en verde en GAUDI y Word</dd></div>
-              <div class="spec-row"><dt>SHA-256</dt><dd class="mono" style="word-break:break-all;font-size:11px;max-width:290px;">51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a</dd></div>
-            </dl>
-          </div>
+  <main>
+    <!-- Band 2: Interactive 4-Step Visual Walkthrough -->
+    <section class="band band-surface" aria-labelledby="walkthrough-title">
+      <div class="container">
+        <div class="band-eyebrow">Guía visual</div>
+        <h2 class="band-title" id="walkthrough-title">Así funciona Firmador Digital CR</h2>
+        <p class="band-desc">Seleccione cada paso para ver la pantalla en tamaño completo. Haga clic sobre la imagen para ampliarla.</p>
+
+        <div class="step-tabs" role="tablist" aria-label="Pasos de uso">
+          <button class="step-tab active" role="tab" aria-selected="true" data-step="0">
+            <span class="step-num">1</span>
+            <span class="step-label">Primera ejecución</span>
+          </button>
+          <button class="step-tab" role="tab" aria-selected="false" data-step="1">
+            <span class="step-num">2</span>
+            <span class="step-label">Sello visual flotante</span>
+          </button>
+          <button class="step-tab" role="tab" aria-selected="false" data-step="2">
+            <span class="step-num">3</span>
+            <span class="step-label">Confirmación PIN</span>
+          </button>
+          <button class="step-tab" role="tab" aria-selected="false" data-step="3">
+            <span class="step-num">4</span>
+            <span class="step-label">Validación BCCR</span>
+          </button>
         </div>
 
-        <div class="card">
-          <div class="card-header">
-            <span>Uso por línea de comandos (CLI)</span>
-            <span>PowerShell</span>
+        <div class="stage-frame">
+          <div class="stage-img-wrap" id="stageWrap" title="Clic para ampliar">
+            <img id="stageImg" src="./screenshots/smartscreen-es.png" alt="Cómo abrir el ejecutable portable ante el aviso de Windows SmartScreen" />
           </div>
-          <pre><code><span class="comment"># Listar tarjetas conectadas</span>
+          <div class="stage-bar">
+            <div class="stage-caption" id="stageCaption">
+              <strong>Primera ejecución en Windows:</strong> si aparece la pantalla azul de SmartScreen al abrir el ejecutable portable, haga clic en <strong>«Más información»</strong> y luego en <strong>«Ejecutar de todas formas»</strong>.
+            </div>
+            <div class="stage-controls">
+              <button class="icon-btn" id="prevStep" type="button" aria-label="Paso anterior">←</button>
+              <button class="icon-btn" id="nextStep" type="button" aria-label="Paso siguiente">→</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 3: Technical Specs Bento (3-column breathable strip) -->
+    <section class="band band-white" aria-labelledby="specs-title">
+      <div class="container">
+        <div class="band-eyebrow">Estándares oficiales</div>
+        <h2 class="band-title" id="specs-title">Especificaciones técnicas</h2>
+        <p class="band-desc">100% nativo en Rust, sin JVM ni plugins de terceros, cumpliendo la jerarquía nacional del BCCR.</p>
+
+        <div class="specs-grid">
+          <div class="spec-tile">
+            <div class="spec-tile-label">Formatos nativos</div>
+            <div class="spec-tile-val mono">PDF, DOCX, XLSX, PPTX, ODF, XML</div>
+          </div>
+          <div class="spec-tile">
+            <div class="spec-tile-label">Cualquier otro archivo</div>
+            <div class="spec-tile-val mono">ASiC-E (.asice) + extracción</div>
+          </div>
+          <div class="spec-tile">
+            <div class="spec-tile-label">Estándares criptográficos</div>
+            <div class="spec-tile-val mono">PAdES-B-LTA · XAdES-X-L / B-LTA</div>
+          </div>
+          <div class="spec-tile">
+            <div class="spec-tile-label">Estampa de tiempo oficial</div>
+            <div class="spec-tile-val mono">tsa.sinpe.fi.cr (BCCR)</div>
+          </div>
+          <div class="spec-tile">
+            <div class="spec-tile-label">Compatibilidad verificada</div>
+            <div class="spec-tile-val ok">4/4 en verde en GAUDI y Word</div>
+          </div>
+          <div class="spec-tile">
+            <div class="spec-tile-label">Integridad (SHA-256)</div>
+            <div class="spec-tile-val mono" style="font-size:11px;line-height:1.45;">51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 4: Asymmetric CLI Section -->
+    <section class="band band-surface" aria-labelledby="cli-title">
+      <div class="container">
+        <div class="cli-layout">
+          <div>
+            <div class="band-eyebrow">Automatización</div>
+            <h2 class="band-title" id="cli-title">También por línea de comandos</h2>
+            <p style="font-size:14.5px;color:var(--muted);">
+              El mismo ejecutable incluye una CLI completa para integrar firma digital y validación en scripts de PowerShell o flujos de trabajo internos.
+            </p>
+            <ul class="cli-points">
+              <li><span class="cli-dot"></span>Firma PDF, Word, Excel, XML y ASiC-E</li>
+              <li><span class="cli-dot"></span>Posicionamiento exacto de sello con <code class="mono">--pos x,y</code></li>
+              <li><span class="cli-dot"></span>Verificación local y extracción de contenedores <code class="mono">.asice</code></li>
+            </ul>
+          </div>
+
+          <div class="terminal">
+            <div class="terminal-bar">
+              <div class="terminal-dots"><span></span><span></span><span></span></div>
+              <span class="mono">PowerShell</span>
+            </div>
+            <pre><code><span class="comment"># Listar tarjetas conectadas</span>
 firmador-digital-cr.exe certs
 
 <span class="comment"># Firmar PDF, Word, Excel, XML o cualquier archivo</span>
 firmador-digital-cr.exe sign doc.pdf --pos 50,95
 firmador-digital-cr.exe sign contrato.docx --pos 80,420
-firmador-digital-cr.exe sign foto.png <span class="comment"># -> foto.png.asice</span>
+firmador-digital-cr.exe sign foto.png <span class="comment"># -&gt; foto.png.asice</span>
 
 <span class="comment"># Verificar firmas o extraer archivo desde .asice</span>
 firmador-digital-cr.exe verify contrato_firmado.docx
 firmador-digital-cr.exe extract foto.png.asice</code></pre>
+          </div>
         </div>
       </div>
-
-      <section class="showcase" aria-labelledby="showcase-title">
-        <div class="showcase-head">
-          <h2 id="showcase-title">Así funciona Firmador Digital CR</h2>
-          <p>Flujo visual en cuatro pasos: abra el ejecutable portable, coloque su sello, confirme su PIN y valide la firma criptográfica al instante. Haga clic en cualquier captura para ampliarla.</p>
-        </div>
-        <div class="shot-grid">
-          <figure class="shot-card" data-full="./screenshots/smartscreen-es.png" data-alt="Cómo abrir el ejecutable portable ante el aviso de Windows SmartScreen">
-            <div class="shot-img-wrap">
-              <img src="./screenshots/smartscreen-es.png" alt="Cómo abrir el ejecutable portable ante el aviso de Windows SmartScreen" loading="lazy" />
-            </div>
-            <figcaption class="shot-caption">
-              <h3>1. Primera ejecución en Windows</h3>
-              <p>Si aparece la pantalla azul de SmartScreen al abrir el ejecutable portable, haga clic en <strong>«Más información»</strong> y luego en <strong>«Ejecutar de todas formas»</strong>.</p>
-            </figcaption>
-          </figure>
-
-          <figure class="shot-card" data-full="./screenshots/firma-pdf.png" data-alt="Vista previa y sello visual flotante en documento">
-            <div class="shot-img-wrap">
-              <img src="./screenshots/firma-pdf.png" alt="Vista previa y sello visual flotante en documento" loading="lazy" />
-            </div>
-            <figcaption class="shot-caption">
-              <h3>2. Sello visual flotante</h3>
-              <p>Visualice documentos PDF o Word y arrastre el sello exactamente donde lo necesite sin mover el texto.</p>
-            </figcaption>
-          </figure>
-
-          <figure class="shot-card" data-full="./screenshots/confirmar-pin.png" data-alt="Confirmación de identidad e ingreso seguro de PIN">
-            <div class="shot-img-wrap">
-              <img src="./screenshots/confirmar-pin.png" alt="Confirmación de identidad e ingreso seguro de PIN" loading="lazy" />
-            </div>
-            <figcaption class="shot-caption">
-              <h3>3. Confirmación segura de PIN</h3>
-              <p>Verifique el archivo y su identidad oficial BCCR antes de firmar. El PIN se limpia de memoria al instante.</p>
-            </figcaption>
-          </figure>
-
-          <figure class="shot-card" data-full="./screenshots/validacion.png" data-alt="Validación criptográfica local contra jerarquía BCCR">
-            <div class="shot-img-wrap">
-              <img src="./screenshots/validacion.png" alt="Validación criptográfica local contra jerarquía BCCR" loading="lazy" />
-            </div>
-            <figcaption class="shot-caption">
-              <h3>4. Validación criptográfica local</h3>
-              <p>Verifique integridad, vigencia del certificado, cadena BCCR y estampa de tiempo oficial en un solo clic.</p>
-            </figcaption>
-          </figure>
-        </div>
-      </section>
-
-      <footer>
-        <span>firmador-digital-cr · Open Source · Licencia MIT OR Apache-2.0 · <a href="./privacidad.html" style="color:inherit;text-decoration:underline;">Privacidad</a></span>
-        <span>Free code signing provided by <a href="https://signpath.io" style="color:inherit;text-decoration:underline;">SignPath.io</a>, certificate by <a href="https://signpath.org" style="color:inherit;text-decoration:underline;">SignPath Foundation</a>.</span>
-      </footer>
-    </div>
+    </section>
   </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>firmador-digital-cr · Open Source · Licencia MIT OR Apache-2.0 · <a href="./privacidad.html" style="color:inherit;text-decoration:underline;">Privacidad</a></span>
+      <span>Free code signing provided by <a href="https://signpath.io" style="color:inherit;text-decoration:underline;">SignPath.io</a>, certificate by <a href="https://signpath.org" style="color:inherit;text-decoration:underline;">SignPath Foundation</a>.</span>
+    </div>
+  </footer>
 
   <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Vista ampliada">
     <img id="lightbox-img" src="" alt="" />
   </div>
+
   <script>
+    const steps = [
+      {
+        src: './screenshots/smartscreen-es.png',
+        alt: 'Cómo abrir el ejecutable portable ante el aviso de Windows SmartScreen',
+        caption: '<strong>Primera ejecución en Windows:</strong> si aparece la pantalla azul de SmartScreen al abrir el ejecutable portable, haga clic en <strong>«Más información»</strong> y luego en <strong>«Ejecutar de todas formas»</strong>.'
+      },
+      {
+        src: './screenshots/firma-pdf.png',
+        alt: 'Vista previa y sello visual flotante en documento',
+        caption: '<strong>Sello visual flotante:</strong> visualice documentos PDF o Word y arrastre el sello exactamente donde lo necesite sin mover el texto del documento.'
+      },
+      {
+        src: './screenshots/confirmar-pin.png',
+        alt: 'Confirmación de identidad e ingreso seguro de PIN',
+        caption: '<strong>Confirmación segura de PIN:</strong> verifique el documento y su identidad oficial BCCR antes de firmar. El PIN se limpia de memoria al instante.'
+      },
+      {
+        src: './screenshots/validacion.png',
+        alt: 'Validación criptográfica local contra jerarquía BCCR',
+        caption: '<strong>Validación criptográfica local:</strong> compruebe integridad, vigencia del certificado, cadena BCCR y estampa de tiempo oficial en un solo clic.'
+      }
+    ];
+
+    let current = 0;
+    const tabs = document.querySelectorAll('.step-tab');
+    const stageImg = document.getElementById('stageImg');
+    const stageCaption = document.getElementById('stageCaption');
+    const stageWrap = document.getElementById('stageWrap');
     const lb = document.getElementById('lightbox');
     const lbImg = document.getElementById('lightbox-img');
-    document.querySelectorAll('.shot-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        lbImg.src = card.dataset.full;
-        lbImg.alt = card.dataset.alt || '';
-        lb.classList.add('open');
+
+    function showStep(idx) {
+      current = (idx + steps.length) % steps.length;
+      const s = steps[current];
+      stageImg.src = s.src;
+      stageImg.alt = s.alt;
+      stageCaption.innerHTML = s.caption;
+      tabs.forEach((t, i) => {
+        t.classList.toggle('active', i === current);
+        t.setAttribute('aria-selected', i === current ? 'true' : 'false');
       });
+    }
+
+    tabs.forEach((t) => t.addEventListener('click', () => showStep(Number(t.dataset.step))));
+    document.getElementById('prevStep').addEventListener('click', () => showStep(current - 1));
+    document.getElementById('nextStep').addEventListener('click', () => showStep(current + 1));
+
+    stageWrap.addEventListener('click', () => {
+      lbImg.src = steps[current].src;
+      lbImg.alt = steps[current].alt;
+      lb.classList.add('open');
     });
     lb.addEventListener('click', () => lb.classList.remove('open'));
     document.addEventListener('keydown', (e) => {

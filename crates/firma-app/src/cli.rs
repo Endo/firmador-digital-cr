@@ -281,6 +281,8 @@ async fn cmd_sign(
                         signer_name: signer.signer_cn().to_string(),
                         reason,
                         custom_png_bytes: None,
+                        width_pt: None,
+                        height_pt: None,
                     })
                 } else {
                     None

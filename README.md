@@ -8,9 +8,9 @@
 
 # Firmador Digital CR (`firmador-digital-cr`)
 
-> **Descargar `.exe` standalone para Windows (v1.0.0):** [**release/firmador-digital-cr-v1.0.1.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v1.0.1.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-digital-cr-v1.0.1.exe) · [Sitio de descarga (`firmador.andy42.com`)](https://firmador.andy42.com)
+> **Descargar `.exe` standalone para Windows (v1.0.0):** [**release/firmador-digital-cr-v1.0.2.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v1.0.2.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-digital-cr-v1.0.2.exe) · [Sitio de descarga (`firmador.andy42.com`)](https://firmador.andy42.com)
 > *(~21.1 MB · ejecutable dual: App de Escritorio + CLI · sin Adobe, sin Java y sin Visual Studio runtime)*
-> **SHA-256:** `ab07639923e3f8dd788975309247643ab4d784b938ce5676e5c1f9a89ad05f40` ([`SHA256SUMS.txt`](release/SHA256SUMS.txt))
+> **SHA-256:** `4aac35b0bd0c54e564b02ee3a821ea7deff8d466baf96307c300c4df9239aa14` ([`SHA256SUMS.txt`](release/SHA256SUMS.txt))
 
 Herramienta **open source** (licencia **AGPL-3.0-or-later**), rápida y libre de adware para firmar **cualquier tipo de documento** en **un solo paso** usando la **Firma Digital de Costa Rica (BCCR / SINPE)**, escrita en **Rust** + **Tauri 2**.
 

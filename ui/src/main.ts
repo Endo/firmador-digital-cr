@@ -74,6 +74,8 @@ interface StampPlacementInput {
   page: number; // 1-based
   x: number; // PDF points from left
   y: number; // PDF points from bottom
+  width_pt?: number;
+  height_pt?: number;
 }
 
 interface SignResult {
@@ -87,6 +89,7 @@ interface PendingStamp {
   // CSS px relative to the rendered page container
   x: number;
   y: number;
+  scale: number; // proportional user resize multiplier (0.55..2.2, default 1.0)
 }
 
 interface RenderedPageMeta {
@@ -114,6 +117,33 @@ interface DocxFloatingStamp {
   anchorParagraphIndex: number;
   xCss: number; // unscaled CSS px relative to section.docx left
   yCss: number; // unscaled CSS px relative to section.docx top
+  scale: number; // proportional user resize multiplier (0.55..2.2, default 1.0)
+}
+
+const STAMP_MIN_SCALE = 0.55;
+const STAMP_MAX_SCALE = 2.2;
+
+/** Smart-fit PDF stamp base footprint (pt) matching Rust `smart_stamp_size` 1:1. */
+function computePdfStampSizePt(signerName: string, reason: string): { w: number; h: number } {
+  const h = reason ? 36 : 28;
+  const nameW = signerName.length * 8.4 * 0.57;
+  const dateW = 46 * 6.4 * 0.49;
+  const reasonW = reason ? (reason.length + 7) * 6.2 * 0.49 : 0;
+  const textW = Math.max(nameW, dateW, reasonW);
+  const w = Math.max(138, Math.min(238, 31 + textW));
+  return { w, h };
+}
+
+/** Smart-fit Word (.docx) stamp base footprint in CSS 96dpi px (1pt = 4/3 px). */
+function computeDocxStampSizeCss(signerName: string, reason: string): { w: number; h: number } {
+  const h = reason ? 76 : 62;
+  const nameW = signerName.length * 11.2 * 0.62;
+  const dateW = 24 * 9.5 * 0.62;
+  const hdrW = 24 * 8 * 0.66;
+  const reasonW = reason ? (reason.length + 7) * 8.5 * 0.54 : 0;
+  const textW = Math.max(nameW, dateW, hdrW, reasonW);
+  const w = Math.round(Math.max(192, Math.min(312, 28 + textW)));
+  return { w, h };
 }
 
 let health: HealthStatus | null = null;
@@ -710,10 +740,9 @@ function formatFileSize(bytes: number): string {
 }
 
 function renderCrispDocxStampPngBase64(signerName: string, dateStr: string, reason: string): string {
-  // 2x Retina canvas matching 192pt x 58pt (256x77 CSS px -> 768x231 @ 3x for razor-sharp Word print quality)
+  // 3x Retina canvas matching the smart-fit CSS footprint for razor-sharp Word print quality
   const scale = 3;
-  const w = 256;
-  const h = 77;
+  const { w, h } = computeDocxStampSizeCss(signerName, reason);
   const canvas = document.createElement("canvas");
   canvas.width = w * scale;
   canvas.height = h * scale;
@@ -732,20 +761,20 @@ function renderCrispDocxStampPngBase64(signerName: string, dateStr: string, reas
   // Clean Segoe UI typography matching the live preview 1:1
   ctx.fillStyle = "#64748b";
   ctx.font = '600 8px "Segoe UI", -apple-system, sans-serif';
-  ctx.fillText("FIRMADO DIGITALMENTE POR", 14, 20);
+  ctx.fillText("FIRMADO DIGITALMENTE POR", 12, 18);
 
   ctx.fillStyle = "#0f172a";
-  ctx.font = '700 11.5px "Segoe UI", -apple-system, sans-serif';
-  ctx.fillText(signerName, 14, 38, w - 24);
+  ctx.font = '700 11.2px "Segoe UI", -apple-system, sans-serif';
+  ctx.fillText(signerName, 12, 35, w - 20);
 
   ctx.fillStyle = "#475569";
   ctx.font = '500 9.5px "Consolas", "Segoe UI", monospace';
-  ctx.fillText(dateStr, 14, 54, w - 24);
+  ctx.fillText(dateStr, 12, 51, w - 20);
 
   if (reason) {
     ctx.fillStyle = "#64748b";
     ctx.font = '400 8.5px "Segoe UI", -apple-system, sans-serif';
-    ctx.fillText(`Razón: ${reason}`, 14, 68, w - 24);
+    ctx.fillText(`Razón: ${reason}`, 12, 65, w - 20);
   }
 
   const dataUrl = canvas.toDataURL("image/png");
@@ -769,23 +798,31 @@ function renderDocxVisualStamp() {
   const dateStr = formatNowCR();
   const st = docxFloatingStamp;
 
-  // 192pt x 58pt = 256px x 77px at CSS 96dpi
-  const stampW = 256;
-  const stampH = 77;
+  const { w: baseW, h: baseH } = computeDocxStampSizeCss(cn, reason);
+  const curW = Math.round(baseW * st.scale);
+  const curH = Math.round(baseH * st.scale);
 
   const stampEl = document.createElement("div");
   stampEl.className = "docx-visual-stamp absolute z-20 cursor-grab active:cursor-grabbing select-none";
   stampEl.style.left = `${st.xCss}px`;
   stampEl.style.top = `${st.yCss}px`;
   stampEl.innerHTML = `
-    <div style="width:${stampW}px; min-height:${stampH}px;" class="relative flex items-center gap-2 border border-slate-300 border-l-4 border-l-slate-800 rounded-[3px] bg-white/95 px-3 py-2 shadow-md">
-      <div class="leading-tight text-left min-w-0">
-        <div class="text-[8.5px] uppercase tracking-wider font-semibold text-slate-500">Firmado digitalmente por</div>
-        <div class="text-[11px] font-bold text-slate-950 truncate mt-0.5">${escapeHtml(cn)}</div>
-        <div class="text-[9.5px] font-mono text-slate-600 mt-0.5">${dateStr}</div>
-        ${reason ? `<div class="text-[9px] text-slate-500 truncate mt-0.5">Razón: ${escapeHtml(reason)}</div>` : ""}
+    <div class="relative p-1 -m-1 rounded-[3px] border border-dotted border-emerald-600">
+      <div class="docx-stamp-viewport relative overflow-hidden" style="width:${curW}px; height:${curH}px;">
+        <div class="docx-stamp-inner flex items-center border border-slate-300 border-l-4 border-l-slate-800 rounded-[3px] bg-white/95 px-2.5 py-1.5 shadow-md" style="width:${baseW}px; height:${baseH}px; transform:scale(${st.scale}); transform-origin:top left;">
+          <div class="leading-tight text-left min-w-0 w-full">
+            <div class="text-[8px] uppercase tracking-wider font-semibold text-slate-500">Firmado digitalmente por</div>
+            <div class="text-[11px] font-bold text-slate-950 truncate mt-0.5">${escapeHtml(cn)}</div>
+            <div class="text-[9.5px] font-mono text-slate-600 mt-0.5">${dateStr}</div>
+            ${reason ? `<div class="text-[8.5px] text-slate-500 truncate mt-0.5">Razón: ${escapeHtml(reason)}</div>` : ""}
+          </div>
+        </div>
       </div>
-      <button type="button" title="Quitar sello visual" class="docx-del-stamp focus-ring absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold flex items-center justify-center shadow cursor-pointer">✕</button>
+      <button type="button" title="Quitar sello visual" class="docx-del-stamp focus-ring absolute -top-2.5 right-2.5 w-5 h-5 rounded-full bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold flex items-center justify-center shadow cursor-pointer">✕</button>
+      <span data-resize="nw" title="Redimensionar proporcionalmente" class="stamp-resize-handle absolute -top-1 -left-1 w-2.5 h-2.5 bg-white border-[1.5px] border-emerald-600 rounded-[1px] shadow-xs cursor-nwse-resize"></span>
+      <span data-resize="ne" title="Redimensionar proporcionalmente" class="stamp-resize-handle absolute -top-1 -right-1 w-2.5 h-2.5 bg-white border-[1.5px] border-emerald-600 rounded-[1px] shadow-xs cursor-nesw-resize"></span>
+      <span data-resize="sw" title="Redimensionar proporcionalmente" class="stamp-resize-handle absolute -bottom-1 -left-1 w-2.5 h-2.5 bg-white border-[1.5px] border-emerald-600 rounded-[1px] shadow-xs cursor-nesw-resize"></span>
+      <span data-resize="se" title="Redimensionar proporcionalmente" class="stamp-resize-handle absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-white border-[1.5px] border-emerald-600 rounded-[1px] shadow-xs cursor-nwse-resize"></span>
     </div>`;
 
   const delBtn = stampEl.querySelector<HTMLButtonElement>(".docx-del-stamp")!;
@@ -796,17 +833,76 @@ function renderDocxVisualStamp() {
     renderDocxVisualStamp();
   });
 
+  const vpEl = stampEl.querySelector<HTMLDivElement>(".docx-stamp-viewport")!;
+  const innerEl = stampEl.querySelector<HTMLDivElement>(".docx-stamp-inner")!;
+
+  // Diagonal corner proportional resize handles
+  stampEl.querySelectorAll<HTMLElement>(".stamp-resize-handle").forEach((handle) => {
+    handle.addEventListener("mousedown", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      const dir = handle.dataset.resize || "se";
+      const sx = dir.includes("e") ? 1 : -1;
+      const sy = dir.includes("s") ? 1 : -1;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origX = st.xCss;
+      const origY = st.yCss;
+      const origScale = st.scale;
+      const origW = baseW * origScale;
+      const origH = baseH * origScale;
+      const rightEdge = origX + origW;
+      const bottomEdge = origY + origH;
+
+      const onMove = (ev: MouseEvent) => {
+        const dx = (ev.clientX - startX) / zoomLevel;
+        const dy = (ev.clientY - startY) / zoomLevel;
+        const deltaW =
+          Math.abs(dx / origW) >= Math.abs(dy / origH)
+            ? sx * dx
+            : sy * dy * (origW / origH);
+        let nextScale = Math.max(STAMP_MIN_SCALE, Math.min(STAMP_MAX_SCALE, (origW + deltaW) / baseW));
+
+        // Clamp to page boundaries while keeping opposite corner anchored
+        const maxAvailW = sx > 0 ? sec.offsetWidth - origX - 8 : rightEdge - 8;
+        const maxAvailH = sy > 0 ? sec.offsetHeight - origY - 8 : bottomEdge - 8;
+        nextScale = Math.min(nextScale, maxAvailW / baseW, maxAvailH / baseH);
+        nextScale = Math.max(STAMP_MIN_SCALE, nextScale);
+
+        const nextW = Math.round(baseW * nextScale);
+        const nextH = Math.round(baseH * nextScale);
+        st.scale = Math.round(nextScale * 1000) / 1000;
+        st.xCss = sx > 0 ? origX : Math.round(rightEdge - nextW);
+        st.yCss = sy > 0 ? origY : Math.round(bottomEdge - nextH);
+
+        stampEl.style.left = `${st.xCss}px`;
+        stampEl.style.top = `${st.yCss}px`;
+        vpEl.style.width = `${nextW}px`;
+        vpEl.style.height = `${nextH}px`;
+        innerEl.style.transform = `scale(${st.scale})`;
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  });
+
   // Smooth free drag anywhere on the Word page (zero text reflow!)
   stampEl.addEventListener("mousedown", (e) => {
-    if ((e.target as HTMLElement).closest(".docx-del-stamp")) return;
+    if ((e.target as HTMLElement).closest(".docx-del-stamp, .stamp-resize-handle")) return;
     e.stopPropagation();
     e.preventDefault();
     const secRect = sec.getBoundingClientRect();
     const elRect = stampEl.getBoundingClientRect();
     const offsetX = (e.clientX - elRect.left) / zoomLevel;
     const offsetY = (e.clientY - elRect.top) / zoomLevel;
-    const maxW = Math.max(8, sec.offsetWidth - stampW - 8);
-    const maxH = Math.max(8, sec.offsetHeight - stampH - 8);
+    const dragW = Math.round(baseW * st.scale);
+    const dragH = Math.round(baseH * st.scale);
+    const maxW = Math.max(8, sec.offsetWidth - dragW - 8);
+    const maxH = Math.max(8, sec.offsetHeight - dragH - 8);
 
     const onMove = (ev: MouseEvent) => {
       const nextX = (ev.clientX - secRect.left) / zoomLevel - offsetX;
@@ -996,8 +1092,11 @@ async function loadOpenedPdf(opened: OpenedPdfResponse) {
     docxSections = Array.from(host.querySelectorAll<HTMLElement>("section.docx"));
     docxSectionFirstPIndex = [];
     let runningPCount = 0;
-    const stampW = 256;
-    const stampH = 77;
+    const docxSigner = getActiveSigner();
+    const { w: stampW, h: stampH } = computeDocxStampSizeCss(
+      docxSigner?.cn ?? "FIRMA DIGITAL",
+      sanitizeReason(reasonField.value)
+    );
 
     docxSections.forEach((sec, secIdx) => {
       docxSectionFirstPIndex.push(runningPCount);
@@ -1038,6 +1137,7 @@ async function loadOpenedPdf(opened: OpenedPdfResponse) {
           anchorParagraphIndex: docxSectionFirstPIndex[secIdx] ?? 0,
           xCss: Math.round(Math.max(8, Math.min(sec.offsetWidth - stampW - 8, x))),
           yCss: Math.round(Math.max(8, Math.min(sec.offsetHeight - stampH - 8, y))),
+          scale: 1.0,
         };
         ghost.classList.add("hidden");
         setStampMode(false);
@@ -1153,10 +1253,14 @@ async function renderPdfPages() {
     await page.render({ canvasContext: ctx, viewport }).promise;
     if (seq !== renderSeq) return;
 
+    const smartPdfPt = computePdfStampSizePt(
+      getActiveSigner()?.cn ?? "FIRMA DIGITAL",
+      sanitizeReason(reasonField.value)
+    );
     const ghost = document.createElement("div");
     ghost.className = "page-ghost hidden absolute pointer-events-none opacity-55 border border-dashed rounded-[2px]";
-    ghost.style.width = `${Math.round(185 * scale)}px`;
-    ghost.style.height = `${Math.round(34 * scale)}px`;
+    ghost.style.width = `${Math.round(smartPdfPt.w * scale)}px`;
+    ghost.style.height = `${Math.round(smartPdfPt.h * scale)}px`;
     ghost.style.borderColor = "var(--navy)";
     ghost.style.background = "var(--navy-soft)";
 
@@ -1205,8 +1309,8 @@ async function renderPdfPages() {
     nextRendered.push(meta);
 
     // Mouse hover ghost + 1-click add stamp
-    const stampCssW = 185 * scale;
-    const stampCssH = 38 * scale;
+    const stampCssW = smartPdfPt.w * scale;
+    const stampCssH = smartPdfPt.h * scale;
 
     pageEl.addEventListener("mousemove", (e) => {
       if (!stampMode || (e.target as HTMLElement).closest(".pending-stamp-node")) {
@@ -1230,7 +1334,7 @@ async function renderPdfPages() {
       const x = Math.max(8, Math.min(r.width - stampCssW - 8, e.clientX - r.left - stampCssW / 2));
       const y = Math.max(8, Math.min(r.height - stampCssH - 8, e.clientY - r.top - stampCssH / 2));
       const id = nextStampId++;
-      pendingStamps.push({ id, page: pageNum, x: Math.round(x), y: Math.round(y) });
+      pendingStamps.push({ id, page: pageNum, x: Math.round(x), y: Math.round(y), scale: 1.0 });
       selectedStampId = id;
       renderPendingStamps();
     });
@@ -1259,43 +1363,53 @@ function updateExistingSigPill() {
   }
 }
 
-// ---------- Pending Stamps (Single-Select Emerald Dotted Box + Drag + Delete) ----------
+// ---------- Pending Stamps (Single-Select Emerald Dotted Box + Proportional Corner Resize + Drag + Delete) ----------
 function renderPendingStamps() {
   document.querySelectorAll(".pending-stamp-node").forEach((n) => n.remove());
   const signer = getActiveSigner();
   const cn = signer?.cn ?? "FIRMA DIGITAL";
   const reason = sanitizeReason(reasonField.value);
   const dateStr = formatNowCR();
+  const smartPt = computePdfStampSizePt(cn, reason);
 
   pendingStamps.forEach((st, idx) => {
       const pageMeta = renderedPages.find((p) => p.pageNum === st.page);
       if (!pageMeta) return;
 
-      const scale = pageMeta.cssWidth / pageMeta.pdfWidthPt;
-      const stampW = Math.round(185 * scale);
-      const stampH = Math.round((reason ? 42 : 34) * scale);
+      const pageScale = pageMeta.cssWidth / pageMeta.pdfWidthPt;
+      const baseCssW = smartPt.w * pageScale;
+      const baseCssH = smartPt.h * pageScale;
+      const curW = Math.round(baseCssW * st.scale);
+      const curH = Math.round(baseCssH * st.scale);
       const isSelected = st.id === selectedStampId;
+      const handleVis = isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100";
 
       const el = document.createElement("div");
-      el.className = "pending-stamp-node absolute group cursor-grab active:cursor-grabbing z-10 outline-none";
+      el.className = "pending-stamp-node absolute group cursor-grab active:cursor-grabbing z-10 outline-none select-none";
       el.dataset.stampId = String(st.id);
       el.tabIndex = 0;
       el.style.left = `${st.x}px`;
       el.style.top = `${st.y}px`;
       el.innerHTML = `
-        <div class="relative p-1.5 -m-1.5 rounded-[3px] ${isSelected ? "border border-dotted border-emerald-600" : "border border-transparent hover:border-dotted hover:border-emerald-600/50"} transition-colors">
-          <div style="width:${stampW}px; min-height:${stampH}px;" class="inline-flex items-center gap-2 border border-neutral-300 rounded-[2px] bg-neutral-50/95 px-2 py-1 shadow-sm overflow-hidden">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
-              <rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>
-            </svg>
-            <div class="leading-tight text-left min-w-0">
-              <div class="text-[8.5px] font-bold text-neutral-950 truncate">${escapeHtml(cn)}</div>
-              <div class="text-[6.8px] text-neutral-600 tabular-nums truncate">Firmado digitalmente · ${dateStr}</div>
-              ${reason ? `<div class="text-[6.5px] text-neutral-500 truncate mt-0.5">Razón: ${escapeHtml(reason)}</div>` : ""}
+        <div class="stamp-frame relative p-1 -m-1 rounded-[3px] ${isSelected ? "border border-dotted border-emerald-600" : "border border-transparent hover:border-dotted hover:border-emerald-600/50"} transition-colors">
+          <div class="stamp-viewport relative overflow-hidden" style="width:${curW}px; height:${curH}px;">
+            <div class="stamp-inner inline-flex items-center gap-1.5 border border-neutral-300 rounded-[2px] bg-neutral-50/95 px-2 py-1 shadow-sm overflow-hidden" style="width:${Math.round(baseCssW)}px; height:${Math.round(baseCssH)}px; transform:scale(${st.scale}); transform-origin:top left;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+                <rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+              </svg>
+              <div class="leading-tight text-left min-w-0 flex-1">
+                <div class="text-[8.8px] font-bold text-neutral-950 truncate">${escapeHtml(cn)}</div>
+                <div class="text-[6.8px] text-neutral-600 tabular-nums truncate">Firmado digitalmente · ${dateStr}</div>
+                ${reason ? `<div class="text-[6.4px] text-neutral-500 truncate mt-0.5">Razón: ${escapeHtml(reason)}</div>` : ""}
+              </div>
             </div>
           </div>
-          <span class="absolute -top-2 -left-2 w-4 h-4 rounded-full text-[9px] font-bold text-white flex items-center justify-center shadow" style="background: var(--navy);">${idx + 1}</span>
-          <button data-del="${st.id}" title="Eliminar esta firma (Supr)" class="delete-stamp-btn absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold flex items-center justify-center shadow cursor-pointer transition">✕</button>
+          <span class="absolute -top-2.5 left-2.5 w-4 h-4 rounded-full text-[9px] font-bold text-white flex items-center justify-center shadow pointer-events-none" style="background: var(--navy);">${idx + 1}</span>
+          <button data-del="${st.id}" title="Eliminar esta firma (Supr)" class="delete-stamp-btn absolute -top-2.5 right-2.5 w-4.5 h-4.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-[9px] font-bold flex items-center justify-center shadow cursor-pointer transition">✕</button>
+          <span data-resize="nw" title="Redimensionar proporcionalmente" class="stamp-resize-handle ${handleVis} transition-opacity absolute -top-1 -left-1 w-2.5 h-2.5 bg-white border-[1.5px] border-emerald-600 rounded-[1px] shadow-xs cursor-nwse-resize"></span>
+          <span data-resize="ne" title="Redimensionar proporcionalmente" class="stamp-resize-handle ${handleVis} transition-opacity absolute -top-1 -right-1 w-2.5 h-2.5 bg-white border-[1.5px] border-emerald-600 rounded-[1px] shadow-xs cursor-nesw-resize"></span>
+          <span data-resize="sw" title="Redimensionar proporcionalmente" class="stamp-resize-handle ${handleVis} transition-opacity absolute -bottom-1 -left-1 w-2.5 h-2.5 bg-white border-[1.5px] border-emerald-600 rounded-[1px] shadow-xs cursor-nesw-resize"></span>
+          <span data-resize="se" title="Redimensionar proporcionalmente" class="stamp-resize-handle ${handleVis} transition-opacity absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-white border-[1.5px] border-emerald-600 rounded-[1px] shadow-xs cursor-nwse-resize"></span>
         </div>`;
 
       const delBtn = el.querySelector<HTMLButtonElement>(".delete-stamp-btn")!;
@@ -1308,19 +1422,97 @@ function renderPendingStamps() {
         renderPendingStamps();
       });
 
+      const vpEl = el.querySelector<HTMLDivElement>(".stamp-viewport")!;
+      const innerEl = el.querySelector<HTMLDivElement>(".stamp-inner")!;
+
+      // Proportional diagonal corner resize (anchors opposite corner, preserves aspect ratio)
+      el.querySelectorAll<HTMLElement>(".stamp-resize-handle").forEach((handle) => {
+        handle.addEventListener("mousedown", (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          el.focus({ preventScroll: true });
+          selectedStampId = st.id;
+
+          const dir = handle.dataset.resize || "se";
+          const sx = dir.includes("e") ? 1 : -1;
+          const sy = dir.includes("s") ? 1 : -1;
+          const pageRect = pageMeta.el.getBoundingClientRect();
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const beforeResize = cloneStamps(pendingStamps);
+          const origX = st.x;
+          const origY = st.y;
+          const origScale = st.scale;
+          const origW = baseCssW * origScale;
+          const origH = baseCssH * origScale;
+          const rightEdge = origX + origW;
+          const bottomEdge = origY + origH;
+
+          const onMove = (ev: MouseEvent) => {
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            const deltaW =
+              Math.abs(dx / origW) >= Math.abs(dy / origH)
+                ? sx * dx
+                : sy * dy * (origW / origH);
+            let nextScale = Math.max(STAMP_MIN_SCALE, Math.min(STAMP_MAX_SCALE, (origW + deltaW) / baseCssW));
+
+            const maxAvailW = sx > 0 ? pageRect.width - origX - 8 : rightEdge - 8;
+            const maxAvailH = sy > 0 ? pageRect.height - origY - 8 : bottomEdge - 8;
+            nextScale = Math.min(nextScale, maxAvailW / baseCssW, maxAvailH / baseCssH);
+            nextScale = Math.max(STAMP_MIN_SCALE, nextScale);
+
+            const nextW = Math.round(baseCssW * nextScale);
+            const nextH = Math.round(baseCssH * nextScale);
+            st.scale = Math.round(nextScale * 1000) / 1000;
+            st.x = sx > 0 ? origX : Math.round(rightEdge - nextW);
+            st.y = sy > 0 ? origY : Math.round(bottomEdge - nextH);
+
+            el.style.left = `${st.x}px`;
+            el.style.top = `${st.y}px`;
+            vpEl.style.width = `${nextW}px`;
+            vpEl.style.height = `${nextH}px`;
+            innerEl.style.transform = `scale(${st.scale})`;
+            renderDocTrackMarkers();
+          };
+          const onUp = () => {
+            window.removeEventListener("mousemove", onMove);
+            window.removeEventListener("mouseup", onUp);
+            if (st.scale !== origScale || st.x !== origX || st.y !== origY) {
+              pushUndoSnapshot(beforeResize);
+            }
+          };
+          window.addEventListener("mousemove", onMove);
+          window.addEventListener("mouseup", onUp);
+        });
+      });
+
       el.addEventListener("mousedown", (e) => {
-        if ((e.target as HTMLElement).closest(".delete-stamp-btn")) return;
+        if ((e.target as HTMLElement).closest(".delete-stamp-btn, .stamp-resize-handle")) return;
         e.stopPropagation();
         e.preventDefault();
         el.focus({ preventScroll: true });
 
         if (selectedStampId !== st.id) {
           selectedStampId = st.id;
-          document.querySelectorAll(".pending-stamp-node > div").forEach((box) => {
-            box.className = "relative p-1.5 -m-1.5 rounded-[3px] border border-transparent hover:border-dotted hover:border-emerald-600/50 transition-colors";
+          document.querySelectorAll(".pending-stamp-node").forEach((node) => {
+            const frame = node.querySelector<HTMLElement>(".stamp-frame");
+            if (frame) {
+              frame.className = "stamp-frame relative p-1 -m-1 rounded-[3px] border border-transparent hover:border-dotted hover:border-emerald-600/50 transition-colors";
+            }
+            node.querySelectorAll<HTMLElement>(".stamp-resize-handle").forEach((h) => {
+              h.classList.remove("opacity-100");
+              h.classList.add("opacity-0", "group-hover:opacity-100");
+            });
           });
-          (el.firstElementChild as HTMLElement).className =
-            "relative p-1.5 -m-1.5 rounded-[3px] border border-dotted border-emerald-600 transition-colors";
+          const myFrame = el.querySelector<HTMLElement>(".stamp-frame");
+          if (myFrame) {
+            myFrame.className = "stamp-frame relative p-1 -m-1 rounded-[3px] border border-dotted border-emerald-600 transition-colors";
+          }
+          el.querySelectorAll<HTMLElement>(".stamp-resize-handle").forEach((h) => {
+            h.classList.remove("opacity-0", "group-hover:opacity-100");
+            h.classList.add("opacity-100");
+          });
         }
 
         const pageRect = pageMeta.el.getBoundingClientRect();
@@ -1813,9 +2005,10 @@ async function submitPin() {
   };
   drawSpine(0);
 
-  // Convert CSS stamp coordinates -> PDF bottom-left points
+  // Convert CSS stamp coordinates + smart-fit * scale -> PDF bottom-left points
   const cleanReason = sanitizeReason(reasonField.value);
-  const stampH = cleanReason ? 42 : 34;
+  const smartPdf = computePdfStampSizePt(signer.cn, cleanReason);
+  const smartDocx = computeDocxStampSizeCss(signer.cn, cleanReason);
   const isInvisible =
     loadedFileKind === "pdf"
       ? pendingStamps.length === 0
@@ -1829,10 +2022,12 @@ async function submitPin() {
           const pm = renderedPages.find((p) => p.pageNum === st.page)!;
           const scaleX = pm.pdfWidthPt / pm.cssWidth;
           const scaleY = pm.pdfHeightPt / pm.cssHeight;
+          const wPt = Math.round(smartPdf.w * st.scale * 10) / 10;
+          const hPt = Math.round(smartPdf.h * st.scale * 10) / 10;
           const pdfX = Math.max(4, st.x * scaleX);
           const pdfTopY = st.y * scaleY;
-          const pdfBottomY = Math.max(4, pm.pdfHeightPt - pdfTopY - stampH);
-          return { page: st.page, x: pdfX, y: pdfBottomY };
+          const pdfBottomY = Math.max(4, pm.pdfHeightPt - pdfTopY - hPt);
+          return { page: st.page, x: pdfX, y: pdfBottomY, width_pt: wPt, height_pt: hPt };
         });
 
   // Animate step progression while Rust signs
@@ -1861,6 +2056,8 @@ async function submitPin() {
                 // Convert CSS 96dpi px -> Word 72pt/in points (factor 0.75)
                 x_pt: Math.round(docxFloatingStamp.xCss * 0.75 * 10) / 10,
                 y_pt: Math.round(docxFloatingStamp.yCss * 0.75 * 10) / 10,
+                width_pt: Math.round(smartDocx.w * docxFloatingStamp.scale * 0.75 * 10) / 10,
+                height_pt: Math.round(smartDocx.h * docxFloatingStamp.scale * 0.75 * 10) / 10,
                 anchor_paragraph_index: docxFloatingStamp.anchorParagraphIndex,
                 stamp_png_base64: renderCrispDocxStampPngBase64(
                   signer.cn,

@@ -277,6 +277,8 @@ async fn ooxml_docx_invisible_cosign_and_visual_signature_line() {
         signer_name: "WORD UNO".to_string(),
         reason: Some("Aprobado".to_string()),
         custom_png_bytes: None,
+        width_pt: None,
+        height_pt: None,
     };
     let signed_vis = sign_ooxml(&docx, &signer1, &offline_opts(Some("Aprobado")), Some(&visual))
         .await

@@ -114,6 +114,10 @@ pub struct DocxVisualSignature {
     pub reason: Option<String>,
     /// Optional pre-rendered high-DPI PNG bytes from the UI canvas (falls back to built-in renderer).
     pub custom_png_bytes: Option<Vec<u8>>,
+    /// Optional custom stamp width in points (defaults to 192pt).
+    pub width_pt: Option<f32>,
+    /// Optional custom stamp height in points (defaults to 58pt).
+    pub height_pt: Option<f32>,
 }
 
 // ============================================================================
@@ -261,6 +265,8 @@ pub async fn sign_ooxml(
             &doc_xml_bytes,
             vis.x_pt,
             vis.y_pt,
+            vis.width_pt.unwrap_or(192.0).clamp(90.0, 480.0),
+            vis.height_pt.unwrap_or(58.0).clamp(26.0, 180.0),
             vis.anchor_paragraph_index,
             &setup_id,
             media_rel_id,
@@ -1052,6 +1058,8 @@ fn inject_docx_signature_line(
     doc_xml_bytes: &[u8],
     x_pt: f32,
     y_pt: f32,
+    width_pt: f32,
+    height_pt: f32,
     anchor_paragraph_index: usize,
     setup_id: &str,
     media_rel_id: &str,
@@ -1091,7 +1099,7 @@ fn inject_docx_signature_line(
     let floating_run = format!(
         "<w:r><w:pict>{shapetype_xml}\
            <v:shape id=\"_x0000_s1026\" type=\"#_x0000_t75\" \
-             style=\"position:absolute;margin-left:{x_clamped:.1}pt;margin-top:{y_clamped:.1}pt;width:192pt;height:58pt;z-index:251659264;visibility:visible;mso-wrap-style:square;mso-position-horizontal:absolute;mso-position-horizontal-relative:page;mso-position-vertical:absolute;mso-position-vertical-relative:page\" \
+             style=\"position:absolute;margin-left:{x_clamped:.1}pt;margin-top:{y_clamped:.1}pt;width:{width_pt:.1}pt;height:{height_pt:.1}pt;z-index:251659264;visibility:visible;mso-wrap-style:square;mso-position-horizontal:absolute;mso-position-horizontal-relative:page;mso-position-vertical:absolute;mso-position-vertical-relative:page\" \
              o:spt=\"75\" stroked=\"f\" filled=\"f\" o:allowincell=\"f\">\
              <v:imagedata r:id=\"{}\" o:title=\"\"/>\
              <o:signatureline v:ext=\"edit\" id=\"{}\" issignatureline=\"t\" showsigndate=\"t\" \
@@ -1702,7 +1710,7 @@ mod tests {
     fn docx_signature_line_injection_preserves_sect_pr() {
         let doc = br#"<?xml version="1.0" encoding="UTF-8"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Uno</w:t></w:r></w:p><w:p><w:r><w:t>Dos</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#;
-        let updated = inject_docx_signature_line(doc, 120.5, 450.0, 0, "{TEST-GUID}", "rIdStamp1", "JUAN PEREZ").unwrap();
+        let updated = inject_docx_signature_line(doc, 120.5, 450.0, 192.0, 58.0, 0, "{TEST-GUID}", "rIdStamp1", "JUAN PEREZ").unwrap();
         let s = String::from_utf8(updated).unwrap();
         assert!(s.contains("xmlns:v="));
         assert!(s.contains("xmlns:o="));

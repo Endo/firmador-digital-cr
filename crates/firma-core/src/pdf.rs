@@ -75,15 +75,18 @@ impl Default for SignPdfRequest {
     }
 }
 
-/// A single visible stamp placement `(page, x, y)` in 1-based page & PDF points from bottom-left.
+/// A single visible stamp placement `(page, x, y)` in 1-based page & PDF points from bottom-left,
+/// with optional custom `(width_pt, height_pt)` for smart-fit + user corner resizing.
 #[derive(Debug, Clone, Copy)]
 pub struct StampPlacement {
     pub page: u32,
     pub x: f32,
     pub y: f32,
+    pub width_pt: Option<f32>,
+    pub height_pt: Option<f32>,
 }
 
-/// Build a fixed-dimension stamp rectangle `[llx, lly, urx, ury]` from a 1-click `(x, y)` origin.
+/// Build a stamp rectangle `[llx, lly, urx, ury]` from a 1-click `(x, y)` origin.
 pub fn stamp_rect_at(x: f32, y: f32, has_reason: bool) -> [f32; 4] {
     let h = if has_reason {
         DEFAULT_STAMP_HEIGHT_WITH_REASON
@@ -105,17 +108,16 @@ pub async fn sign_pdf_multi_stamp(
         return sign_pdf_one_step(pdf_bytes, signer, base_req).await;
     }
 
-    let has_reason = base_req
-        .reason
-        .as_deref()
-        .and_then(sanitize_reason)
-        .is_some();
+    let (default_w, default_h) =
+        crate::stamp::smart_stamp_size(&base_req.signer_name, base_req.reason.as_deref());
 
     let mut current = pdf_bytes.to_vec();
     for p in placements {
         let mut step_req = base_req.clone();
         step_req.page = p.page;
-        step_req.rect = Some(stamp_rect_at(p.x, p.y, has_reason));
+        let w = p.width_pt.unwrap_or(default_w).clamp(76.0, 520.0);
+        let h = p.height_pt.unwrap_or(default_h).clamp(16.0, 140.0);
+        step_req.rect = Some([p.x, p.y, p.x + w, p.y + h]);
         current = sign_pdf_one_step(&current, signer, &step_req).await?;
     }
     Ok(current)

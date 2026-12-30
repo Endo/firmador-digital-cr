@@ -8,12 +8,34 @@
 use underskrift::error::VisualError;
 use underskrift::visual::layout::{AppearanceContext, AppearanceRenderer, CustomAppearanceResult};
 
-/// Default fixed width (in PDF points) for 1-click placement.
-pub const DEFAULT_STAMP_WIDTH: f32 = 185.0;
-/// Default fixed height (in PDF points) without a reason line.
-pub const DEFAULT_STAMP_HEIGHT: f32 = 34.0;
-/// Default fixed height (in PDF points) when a reason (`Motivo`) line is included.
-pub const DEFAULT_STAMP_HEIGHT_WITH_REASON: f32 = 42.0;
+/// Default fallback width (in PDF points) when smart-fit isn't specified.
+pub const DEFAULT_STAMP_WIDTH: f32 = 165.0;
+/// Default compact height (in PDF points) without a reason line.
+pub const DEFAULT_STAMP_HEIGHT: f32 = 28.0;
+/// Default compact height (in PDF points) when a reason (`Motivo`) line is included.
+pub const DEFAULT_STAMP_HEIGHT_WITH_REASON: f32 = 36.0;
+
+/// Compute a tight, smart-fit `(width_pt, height_pt)` footprint for a signer name + optional reason,
+/// avoiding wasted whitespace on short names while giving long names room without cramping.
+pub fn smart_stamp_size(signer_name: &str, reason: Option<&str>) -> (f32, f32) {
+    let clean_reason = reason.and_then(sanitize_reason);
+    let h = if clean_reason.is_some() {
+        DEFAULT_STAMP_HEIGHT_WITH_REASON
+    } else {
+        DEFAULT_STAMP_HEIGHT
+    };
+    let name_w = (signer_name.chars().count() as f32) * 8.4 * 0.57;
+    // "Firmado digitalmente · 2026-12-29 19:32 -06:00" = 46 chars
+    let date_w = 46.0 * 6.4 * 0.49;
+    let reason_w = clean_reason
+        .as_ref()
+        .map(|r| ((r.chars().count() + 7) as f32) * 6.2 * 0.49)
+        .unwrap_or(0.0);
+    let text_w = name_w.max(date_w).max(reason_w);
+    // pad_x (6) + icon (12) + gap (5.5) + right pad (7.5) = 31pt
+    let w = (31.0 + text_w).clamp(138.0, 238.0);
+    (w, h)
+}
 
 /// Maximum allowed length for the signing `Razón` field (fits all 6 official GAUDI reasons).
 pub const MAX_REASON_LEN: usize = 80;
@@ -52,28 +74,36 @@ pub struct CostaRicaStampRenderer {
 
 impl AppearanceRenderer for CostaRicaStampRenderer {
     fn render(&self, ctx: &AppearanceContext) -> Result<CustomAppearanceResult, VisualError> {
-        let w = ctx.width.max(120.0);
-        let h = ctx.height.max(28.0);
-        let pad_x = 7.0_f32;
-        let pad_y = 4.5_f32;
+        let w = ctx.width.max(76.0);
+        let h = ctx.height.max(16.0);
+        let has_reason = self.reason.as_deref().and_then(sanitize_reason).is_some();
+        let base_h = if has_reason {
+            DEFAULT_STAMP_HEIGHT_WITH_REASON
+        } else {
+            DEFAULT_STAMP_HEIGHT
+        };
+        let scale = (h / base_h).clamp(0.5, 2.5);
+
+        let pad_x = 6.0_f32 * scale;
+        let pad_y = 3.2_f32 * scale;
 
         // Reserve left area for the monochrome padlock icon
-        let icon_box = 13.0_f32;
-        let icon_gap = 6.5_f32;
+        let icon_box = 12.0_f32 * scale;
+        let icon_gap = 5.5_f32 * scale;
         let text_x = pad_x + icon_box + icon_gap;
-        let avail_w = (w - text_x - pad_x).max(40.0);
-        let avail_h = (h - pad_y * 2.0).max(16.0);
+        let avail_w = (w - text_x - pad_x).max(32.0);
+        let avail_h = (h - pad_y * 2.0).max(10.0);
 
         let mut lines: Vec<(&str, f32, (f32, f32, f32), String)> = vec![
             (
                 "/F2",
-                8.8,
+                8.4 * scale,
                 (0.05, 0.05, 0.07),
                 self.signer_name.clone(),
             ),
             (
                 "/F1",
-                6.8,
+                6.4 * scale,
                 (0.32, 0.32, 0.35),
                 format!("Firmado digitalmente \u{00B7} {}", self.date_str),
             ),
@@ -83,14 +113,14 @@ impl AppearanceRenderer for CostaRicaStampRenderer {
             if let Some(clean) = sanitize_reason(reason) {
                 lines.push((
                     "/F1",
-                    6.4,
+                    6.2 * scale,
                     (0.45, 0.45, 0.48),
                     format!("Razón: {}", clean),
                 ));
             }
         }
 
-        let raw_total_h: f32 = lines.iter().map(|(_, sz, _, _)| sz * 1.32).sum();
+        let raw_total_h: f32 = lines.iter().map(|(_, sz, _, _)| sz * 1.28).sum();
         let v_scale = (avail_h / raw_total_h).min(1.0);
 
         let mut ops = String::new();
@@ -101,14 +131,21 @@ impl AppearanceRenderer for CostaRicaStampRenderer {
         ops.push_str(&format!("0 0 {:.2} {:.2} re f\n", w, h));
 
         // Crisp neutral-300 hairline border
-        ops.push_str("0.80 0.80 0.82 RG 0.65 w\n");
-        ops.push_str(&format!("0.32 0.32 {:.2} {:.2} re S\n", w - 0.65, h - 0.65));
+        let border_w = (0.65 * scale).clamp(0.4, 1.5);
+        ops.push_str(&format!("0.80 0.80 0.82 RG {:.2} w\n", border_w));
+        ops.push_str(&format!(
+            "{:.2} {:.2} {:.2} {:.2} re S\n",
+            border_w * 0.5,
+            border_w * 0.5,
+            w - border_w,
+            h - border_w
+        ));
 
         // Monochrome padlock vector icon centered vertically on the left
         draw_padlock_icon(&mut ops, pad_x, (h - icon_box) * 0.5, icon_box);
 
         // Text block vertically centered
-        let line_heights: Vec<f32> = lines.iter().map(|(_, sz, _, _)| sz * v_scale * 1.32).collect();
+        let line_heights: Vec<f32> = lines.iter().map(|(_, sz, _, _)| sz * v_scale * 1.28).collect();
         let total_h: f32 = line_heights.iter().sum();
         let mut cursor_y = (h + total_h) * 0.5;
 

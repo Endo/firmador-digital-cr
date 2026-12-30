@@ -65,6 +65,10 @@ struct StampPlacementInput {
     page: u32,
     x: f32,
     y: f32,
+    #[serde(default)]
+    width_pt: Option<f32>,
+    #[serde(default)]
+    height_pt: Option<f32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,6 +78,10 @@ struct DocxVisualInput {
     anchor_paragraph_index: usize,
     #[serde(default)]
     stamp_png_base64: Option<String>,
+    #[serde(default)]
+    width_pt: Option<f32>,
+    #[serde(default)]
+    height_pt: Option<f32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -224,6 +232,8 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
                 page: p.page,
                 x: p.x,
                 y: p.y,
+                width_pt: p.width_pt,
+                height_pt: p.height_pt,
             })
             .collect()
     };
@@ -324,6 +334,8 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
                         signer_name: signer.signer_cn().to_string(),
                         reason,
                         custom_png_bytes,
+                        width_pt: v.width_pt,
+                        height_pt: v.height_pt,
                     }
                 })
             } else {

@@ -272,73 +272,63 @@
       line-height: 1.65;
     }
 
-    /* Band 3: Specs Bento Grid (3-column breathable strip) */
-    .specs-grid {
+    /* Band 3: Compact Technical Details + CLI */
+    .tech-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 24px;
     }
-    @media (max-width: 780px) {
-      .specs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 520px) {
-      .specs-grid { grid-template-columns: 1fr; }
-    }
-    .spec-tile {
+    .card {
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px 20px;
+      border-radius: 16px;
       background: var(--surface);
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.08);
     }
-    .spec-tile-label {
+    .card-body { padding: 24px; }
+    .card-body h2 {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      color: var(--navy);
+    }
+    .card-header {
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+      background: #ffffff;
+    }
+    .card-header span:last-child {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 400;
       font-size: 12px;
       color: var(--muted);
-      margin-bottom: 6px;
     }
-    .spec-tile-val {
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--navy);
-      word-break: break-word;
-    }
-    .spec-tile-val.ok { color: var(--emerald); }
-
-    /* Band 4: Clean CLI Terminal Section */
-    .terminal {
-      border-radius: 16px;
-      overflow: hidden;
-      background: #0f172a;
-      box-shadow: 0 18px 40px -18px rgba(15, 23, 42, 0.35);
-      border: 1px solid #1e293b;
-      max-width: 780px;
-    }
-    .terminal-bar {
-      padding: 11px 16px;
-      background: #162033;
-      border-bottom: 1px solid #1e293b;
+    dl { font-size: 13px; }
+    .spec-row {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      font-size: 12px;
-      color: #94a3b8;
+      gap: 16px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
     }
-    .terminal-dots {
-      display: flex;
-      gap: 6px;
-    }
-    .terminal-dots span {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: #334155;
-    }
-    .terminal pre {
-      padding: 20px 22px;
+    .spec-row:last-child { border-bottom: none; padding-bottom: 0; }
+    dt { color: var(--muted); }
+    dd { text-align: right; font-weight: 500; }
+    .ok { color: var(--emerald); font-weight: 600; }
+    .card pre {
+      padding: 20px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 12.5px;
-      line-height: 1.75;
+      line-height: 1.7;
       overflow-x: auto;
+      background: #0f172a;
       color: #e2e8f0;
+      height: calc(100% - 45px);
     }
     .comment { color: #64748b; }
 
@@ -475,53 +465,30 @@
       </div>
     </section>
 
-    <!-- Band 3: Technical Specs Bento (3-column breathable strip) -->
-    <section class="band band-white" aria-labelledby="specs-title">
+    <!-- Band 3: Compact Technical Specs + CLI -->
+    <section class="band band-white" style="padding: 52px 0;" aria-label="Especificaciones técnicas y CLI">
       <div class="container">
-        <div class="band-eyebrow">Estándares oficiales</div>
-        <h2 class="band-title" id="specs-title">Especificaciones técnicas</h2>
-        <p class="band-desc" style="margin-bottom:28px;">100% nativo en Rust, sin JVM ni plugins de terceros, cumpliendo la jerarquía nacional del BCCR.</p>
+        <div class="tech-grid">
+          <div class="card">
+            <div class="card-body">
+              <h2>Especificaciones técnicas</h2>
+              <dl>
+                <div class="spec-row"><dt>Formatos nativos</dt><dd class="mono">PDF, DOCX/XLSX/PPTX, ODF, XML</dd></div>
+                <div class="spec-row"><dt>Otros archivos</dt><dd class="mono">ASiC-E (.asice) + extracción</dd></div>
+                <div class="spec-row"><dt>Estándares</dt><dd class="mono">PAdES-B-LTA · XAdES-X-L / B-LTA</dd></div>
+                <div class="spec-row"><dt>Estampa de tiempo</dt><dd class="mono">tsa.sinpe.fi.cr (BCCR)</dd></div>
+                <div class="spec-row"><dt>Validación</dt><dd class="ok">4/4 en verde en GAUDI y Word</dd></div>
+                <div class="spec-row"><dt>SHA-256</dt><dd class="mono" style="word-break:break-all;font-size:11px;max-width:290px;">51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a</dd></div>
+              </dl>
+            </div>
+          </div>
 
-        <div class="specs-grid">
-          <div class="spec-tile">
-            <div class="spec-tile-label">Formatos nativos</div>
-            <div class="spec-tile-val mono">PDF, DOCX, XLSX, PPTX, ODF, XML</div>
-          </div>
-          <div class="spec-tile">
-            <div class="spec-tile-label">Cualquier otro archivo</div>
-            <div class="spec-tile-val mono">ASiC-E (.asice) + extracción</div>
-          </div>
-          <div class="spec-tile">
-            <div class="spec-tile-label">Estándares criptográficos</div>
-            <div class="spec-tile-val mono">PAdES-B-LTA · XAdES-X-L / B-LTA</div>
-          </div>
-          <div class="spec-tile">
-            <div class="spec-tile-label">Estampa de tiempo oficial</div>
-            <div class="spec-tile-val mono">tsa.sinpe.fi.cr (BCCR)</div>
-          </div>
-          <div class="spec-tile">
-            <div class="spec-tile-label">Compatibilidad verificada</div>
-            <div class="spec-tile-val ok">4/4 en verde en GAUDI y Word</div>
-          </div>
-          <div class="spec-tile">
-            <div class="spec-tile-label">Integridad (SHA-256)</div>
-            <div class="spec-tile-val mono" style="font-size:11px;line-height:1.45;">51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Band 4: Clean CLI Terminal Section -->
-    <section class="band band-surface" aria-labelledby="cli-title">
-      <div class="container">
-        <div class="band-eyebrow">CLI</div>
-        <h2 class="band-title" id="cli-title" style="margin-bottom:22px;">Uso por línea de comandos</h2>
-        <div class="terminal">
-          <div class="terminal-bar">
-            <div class="terminal-dots"><span></span><span></span><span></span></div>
-            <span class="mono">PowerShell</span>
-          </div>
-          <pre><code><span class="comment"># Listar tarjetas conectadas</span>
+          <div class="card">
+            <div class="card-header">
+              <span>Uso por línea de comandos (CLI)</span>
+              <span>PowerShell</span>
+            </div>
+            <pre><code><span class="comment"># Listar tarjetas conectadas</span>
 firmador-digital-cr.exe certs
 
 <span class="comment"># Firmar PDF, Word, Excel, XML o cualquier archivo</span>
@@ -532,6 +499,7 @@ firmador-digital-cr.exe sign foto.png <span class="comment"># -&gt; foto.png.asi
 <span class="comment"># Verificar firmas o extraer archivo desde .asice</span>
 firmador-digital-cr.exe verify contrato_firmado.docx
 firmador-digital-cr.exe extract foto.png.asice</code></pre>
+          </div>
         </div>
       </div>
     </section>

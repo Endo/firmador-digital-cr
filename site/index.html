@@ -172,6 +172,43 @@
       height: calc(100% - 45px);
     }
     .comment { color: #64748b; }
+    .notice-card {
+      margin-top: 28px;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #2563eb;
+      border-radius: 12px;
+      background: #f8fafc;
+      padding: 18px 22px;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .notice-icon {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: #dbeafe;
+      color: #1d4ed8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+    .notice-body h3 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--navy);
+      margin-bottom: 4px;
+    }
+    .notice-body p {
+      font-size: 13px;
+      color: #475569;
+      line-height: 1.55;
+    }
+    .notice-body strong {
+      color: var(--text);
+    }
     .showcase {
       margin-top: 48px;
     }
@@ -344,6 +381,22 @@ firmador-digital-cr.exe verify contrato_firmado.docx
 firmador-digital-cr.exe extract foto.png.asice</code></pre>
         </div>
       </div>
+
+      <aside class="notice-card" aria-label="Aviso de Windows SmartScreen">
+        <div class="notice-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+        </div>
+        <div class="notice-body">
+          <h3>¿Windows muestra la pantalla azul «Windows protegió su PC»?</h3>
+          <p>
+            Al ser un ejecutable portable de código abierto aún en proceso de firma de código, Windows SmartScreen puede mostrar una advertencia preventiva la primera vez que lo abre. Para ejecutarlo, haga clic en <strong>«Más información»</strong> y luego en <strong>«Ejecutar de todas formas»</strong>. Puede verificar la integridad del archivo comparando el <strong>SHA-256</strong> publicado arriba o auditar el código completo en GitHub.
+          </p>
+        </div>
+      </aside>
 
       <section class="showcase" aria-labelledby="showcase-title">
         <div class="showcase-head">

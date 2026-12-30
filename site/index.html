@@ -172,6 +172,90 @@
       height: calc(100% - 45px);
     }
     .comment { color: #64748b; }
+    .showcase {
+      margin-top: 48px;
+    }
+    .showcase-head {
+      margin-bottom: 20px;
+    }
+    .showcase-head h2 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      margin-bottom: 4px;
+      color: var(--navy);
+    }
+    .showcase-head p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .shot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+    }
+    .shot-card {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #ffffff;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.08);
+      transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+      cursor: zoom-in;
+      display: flex;
+      flex-direction: column;
+    }
+    .shot-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08), 0 14px 32px -12px rgba(15, 23, 42, 0.14);
+    }
+    .shot-img-wrap {
+      background: #eef2f6;
+      border-bottom: 1px solid var(--border);
+      aspect-ratio: 16 / 11;
+      overflow: hidden;
+    }
+    .shot-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+    }
+    .shot-caption {
+      padding: 16px 18px 18px;
+    }
+    .shot-caption h3 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .shot-caption p {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 100;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: min(1140px, 94vw);
+      max-height: 88vh;
+      border-radius: 12px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
     footer {
       margin-top: 40px;
       padding-top: 24px;
@@ -261,11 +345,68 @@ firmador-digital-cr.exe extract foto.png.asice</code></pre>
         </div>
       </div>
 
+      <section class="showcase" aria-labelledby="showcase-title">
+        <div class="showcase-head">
+          <h2 id="showcase-title">Así funciona Firmador Digital CR</h2>
+          <p>Flujo visual en tres pasos: abra su documento, confirme su PIN y valide la firma criptográfica al instante. Haga clic en cualquier captura para ampliarla.</p>
+        </div>
+        <div class="shot-grid">
+          <figure class="shot-card" data-full="./screenshots/firma-pdf.png" data-alt="Vista previa y sello visual flotante en documento">
+            <div class="shot-img-wrap">
+              <img src="./screenshots/firma-pdf.png" alt="Vista previa y sello visual flotante en documento" loading="lazy" />
+            </div>
+            <figcaption class="shot-caption">
+              <h3>1. Sello visual flotante</h3>
+              <p>Visualice documentos PDF o Word y arrastre el sello exactamente donde lo necesite sin mover el texto.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card" data-full="./screenshots/confirmar-pin.png" data-alt="Confirmación de identidad e ingreso seguro de PIN">
+            <div class="shot-img-wrap">
+              <img src="./screenshots/confirmar-pin.png" alt="Confirmación de identidad e ingreso seguro de PIN" loading="lazy" />
+            </div>
+            <figcaption class="shot-caption">
+              <h3>2. Confirmación segura de PIN</h3>
+              <p>Verifique el archivo y su identidad oficial BCCR antes de firmar. El PIN se limpia de memoria al instante.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card" data-full="./screenshots/validacion.png" data-alt="Validación criptográfica local contra jerarquía BCCR">
+            <div class="shot-img-wrap">
+              <img src="./screenshots/validacion.png" alt="Validación criptográfica local contra jerarquía BCCR" loading="lazy" />
+            </div>
+            <figcaption class="shot-caption">
+              <h3>3. Validación criptográfica local</h3>
+              <p>Verifique integridad, vigencia del certificado, cadena BCCR y estampa de tiempo oficial en un solo clic.</p>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
       <footer>
-        <span>firmador-digital-cr · Open Source · Licencia MIT OR Apache-2.0</span>
+        <span>firmador-digital-cr · Open Source · Licencia MIT OR Apache-2.0 · <a href="./privacidad.html" style="color:inherit;text-decoration:underline;">Privacidad</a></span>
         <span>Free code signing provided by <a href="https://signpath.io" style="color:inherit;text-decoration:underline;">SignPath.io</a>, certificate by <a href="https://signpath.org" style="color:inherit;text-decoration:underline;">SignPath Foundation</a>.</span>
       </footer>
     </div>
   </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Vista ampliada">
+    <img id="lightbox-img" src="" alt="" />
+  </div>
+  <script>
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lightbox-img');
+    document.querySelectorAll('.shot-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        lbImg.src = card.dataset.full;
+        lbImg.alt = card.dataset.alt || '';
+        lb.classList.add('open');
+      });
+    });
+    lb.addEventListener('click', () => lb.classList.remove('open'));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') lb.classList.remove('open');
+    });
+  </script>
 </body>
 </html>

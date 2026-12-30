@@ -10,3 +10,4 @@ Thumbs.db
 .env
 release/*.msix
 msix/stage/
+msix/screenshots/

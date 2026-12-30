@@ -228,8 +228,11 @@
     }
     .shot-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 20px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+    }
+    @media (max-width: 680px) {
+      .shot-grid { grid-template-columns: 1fr; }
     }
     .shot-card {
       border: 1px solid var(--border);
@@ -382,34 +385,28 @@ firmador-digital-cr.exe extract foto.png.asice</code></pre>
         </div>
       </div>
 
-      <aside class="notice-card" aria-label="Aviso de Windows SmartScreen">
-        <div class="notice-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <line x1="12" y1="8" x2="12" y2="12"/>
-            <line x1="12" y1="16" x2="12.01" y2="16"/>
-          </svg>
-        </div>
-        <div class="notice-body">
-          <h3>¿Windows muestra la pantalla azul «Windows protegió su PC»?</h3>
-          <p>
-            Al ser un ejecutable portable de código abierto aún en proceso de firma de código, Windows SmartScreen puede mostrar una advertencia preventiva la primera vez que lo abre. Para ejecutarlo, haga clic en <strong>«Más información»</strong> y luego en <strong>«Ejecutar de todas formas»</strong>. Puede verificar la integridad del archivo comparando el <strong>SHA-256</strong> publicado arriba o auditar el código completo en GitHub.
-          </p>
-        </div>
-      </aside>
-
       <section class="showcase" aria-labelledby="showcase-title">
         <div class="showcase-head">
           <h2 id="showcase-title">Así funciona Firmador Digital CR</h2>
-          <p>Flujo visual en tres pasos: abra su documento, confirme su PIN y valide la firma criptográfica al instante. Haga clic en cualquier captura para ampliarla.</p>
+          <p>Flujo visual en cuatro pasos: abra el ejecutable portable, coloque su sello, confirme su PIN y valide la firma criptográfica al instante. Haga clic en cualquier captura para ampliarla.</p>
         </div>
         <div class="shot-grid">
+          <figure class="shot-card" data-full="./screenshots/smartscreen-es.png" data-alt="Cómo abrir el ejecutable portable ante el aviso de Windows SmartScreen">
+            <div class="shot-img-wrap">
+              <img src="./screenshots/smartscreen-es.png" alt="Cómo abrir el ejecutable portable ante el aviso de Windows SmartScreen" loading="lazy" />
+            </div>
+            <figcaption class="shot-caption">
+              <h3>1. Primera ejecución en Windows</h3>
+              <p>Si aparece la pantalla azul de SmartScreen al abrir el ejecutable portable, haga clic en <strong>«Más información»</strong> y luego en <strong>«Ejecutar de todas formas»</strong>.</p>
+            </figcaption>
+          </figure>
+
           <figure class="shot-card" data-full="./screenshots/firma-pdf.png" data-alt="Vista previa y sello visual flotante en documento">
             <div class="shot-img-wrap">
               <img src="./screenshots/firma-pdf.png" alt="Vista previa y sello visual flotante en documento" loading="lazy" />
             </div>
             <figcaption class="shot-caption">
-              <h3>1. Sello visual flotante</h3>
+              <h3>2. Sello visual flotante</h3>
               <p>Visualice documentos PDF o Word y arrastre el sello exactamente donde lo necesite sin mover el texto.</p>
             </figcaption>
           </figure>
@@ -419,7 +416,7 @@ firmador-digital-cr.exe extract foto.png.asice</code></pre>
               <img src="./screenshots/confirmar-pin.png" alt="Confirmación de identidad e ingreso seguro de PIN" loading="lazy" />
             </div>
             <figcaption class="shot-caption">
-              <h3>2. Confirmación segura de PIN</h3>
+              <h3>3. Confirmación segura de PIN</h3>
               <p>Verifique el archivo y su identidad oficial BCCR antes de firmar. El PIN se limpia de memoria al instante.</p>
             </figcaption>
           </figure>
@@ -429,7 +426,7 @@ firmador-digital-cr.exe extract foto.png.asice</code></pre>
               <img src="./screenshots/validacion.png" alt="Validación criptográfica local contra jerarquía BCCR" loading="lazy" />
             </div>
             <figcaption class="shot-caption">
-              <h3>3. Validación criptográfica local</h3>
+              <h3>4. Validación criptográfica local</h3>
               <p>Verifique integridad, vigencia del certificado, cadena BCCR y estampa de tiempo oficial en un solo clic.</p>
             </figcaption>
           </figure>

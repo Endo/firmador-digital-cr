@@ -24,16 +24,16 @@ pub fn smart_stamp_size(signer_name: &str, reason: Option<&str>) -> (f32, f32) {
     } else {
         DEFAULT_STAMP_HEIGHT
     };
-    let name_w = (signer_name.chars().count() as f32) * 8.4 * 0.57;
+    let name_w = (signer_name.chars().count() as f32) * 8.4 * 0.58;
     // "Firmado digitalmente · 2026-12-29 19:32 -06:00" = 46 chars
-    let date_w = 46.0 * 6.4 * 0.49;
+    let date_w = 46.0 * 6.4 * 0.48;
     let reason_w = clean_reason
         .as_ref()
-        .map(|r| ((r.chars().count() + 7) as f32) * 6.2 * 0.49)
+        .map(|r| ((r.chars().count() + 7) as f32) * 6.2 * 0.48)
         .unwrap_or(0.0);
     let text_w = name_w.max(date_w).max(reason_w);
-    // pad_x (6) + icon (12) + gap (5.5) + right pad (7.5) = 31pt
-    let w = (31.0 + text_w).clamp(138.0, 238.0);
+    // pad_x (6) + icon (12) + gap (5.5) + right pad (7) = 30.5pt
+    let w = (30.5 + text_w).clamp(138.0, 260.0);
     (w, h)
 }
 

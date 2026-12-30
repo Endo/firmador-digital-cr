@@ -341,9 +341,24 @@
     }
     .footer-inner {
       display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .footer-row {
+      display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 12px;
+      align-items: center;
+      gap: 8px 16px;
+    }
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .footer-sub {
+      font-size: 11.5px;
+      color: #94a3b8;
     }
 
     /* Lightbox */
@@ -374,7 +389,7 @@
     <div class="container">
       <div class="pill">
         <span class="pill-dot"></span>
-        <span>v1.0.0 · PAdES · XAdES · OOXML · ASiC-E · Validado en Word y GAUDI</span>
+        <span>v1.0.1 · PAdES · XAdES · OOXML · ASiC-E · Validado en Word y GAUDI</span>
       </div>
       <div style="display:flex;align-items:center;gap:18px;margin-bottom:18px;">
         <img src="./logo-dark.svg" alt="Firmador Digital CR" width="76" height="76" style="flex-shrink:0;" />
@@ -384,18 +399,18 @@
         Herramienta local y open source para firmar PDF, Word, Excel, PowerPoint, LibreOffice, XML y cualquier otro archivo (ASiC-E) con la Firma Digital de Costa Rica en un solo paso, sin Adobe Acrobat y sin Java.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v1.0.0.exe">
+        <a class="btn btn-primary" href="https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v1.0.1.exe">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
-          Descargar firmador-digital-cr-v1.0.0.exe
+          Descargar firmador-digital-cr-v1.0.1.exe
         </a>
         <a class="btn btn-secondary" href="https://github.com/Endo/firmador-digital-cr">
           Código fuente en GitHub
         </a>
       </div>
       <div class="mono" style="font-size: 11px; color: #94a3b8; margin-bottom: 18px; word-break: break-all;">
-        SHA-256: 51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a
+        SHA-256: ab07639923e3f8dd788975309247643ab4d784b938ce5676e5c1f9a89ad05f40
       </div>
       <div class="meta-strip">
         <span>Windows 10/11 (x64)</span>
@@ -404,7 +419,7 @@
         <span>·</span>
         <span>App visual + CLI</span>
         <span>·</span>
-        <span>MIT OR Apache-2.0</span>
+        <span>AGPL-3.0-or-later</span>
       </div>
 
       <details class="smartscreen-help">
@@ -478,7 +493,7 @@
                 <div class="spec-row"><dt>Estándares</dt><dd class="mono">PAdES-B-LTA · XAdES-X-L / B-LTA</dd></div>
                 <div class="spec-row"><dt>Estampa de tiempo</dt><dd class="mono">tsa.sinpe.fi.cr (BCCR)</dd></div>
                 <div class="spec-row"><dt>Validación</dt><dd class="ok">4/4 en verde en GAUDI y Word</dd></div>
-                <div class="spec-row"><dt>SHA-256</dt><dd class="mono" style="word-break:break-all;font-size:11px;max-width:290px;">51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a</dd></div>
+                <div class="spec-row"><dt>SHA-256</dt><dd class="mono" style="word-break:break-all;font-size:11px;max-width:290px;">ab07639923e3f8dd788975309247643ab4d784b938ce5676e5c1f9a89ad05f40</dd></div>
               </dl>
             </div>
           </div>
@@ -507,8 +522,16 @@ firmador-digital-cr.exe extract foto.png.asice</code></pre>
 
   <footer>
     <div class="container footer-inner">
-      <span>firmador-digital-cr · Open Source · Licencia MIT OR Apache-2.0 · <a href="./privacidad.html" style="color:inherit;text-decoration:underline;">Privacidad</a> · <a href="mailto:firmador@andy42.com" style="color:inherit;text-decoration:underline;">firmador@andy42.com</a></span>
-      <span>Free code signing provided by <a href="https://signpath.io" style="color:inherit;text-decoration:underline;">SignPath.io</a>, certificate by <a href="https://signpath.org" style="color:inherit;text-decoration:underline;">SignPath Foundation</a>.</span>
+      <div class="footer-row">
+        <span>firmador-digital-cr · Open Source · Licencia AGPL-3.0-or-later</span>
+        <div class="footer-links">
+          <a href="./privacidad.html" style="color:inherit;text-decoration:underline;">Privacidad</a>
+          <a href="mailto:firmador@andy42.com" style="color:inherit;text-decoration:underline;">firmador@andy42.com</a>
+        </div>
+      </div>
+      <div class="footer-sub">
+        Free code signing provided by <a href="https://signpath.io" style="color:inherit;text-decoration:underline;">SignPath.io</a>, certificate by <a href="https://signpath.org" style="color:inherit;text-decoration:underline;">SignPath Foundation</a>.
+      </div>
     </div>
   </footer>
 

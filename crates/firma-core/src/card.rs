@@ -194,11 +194,20 @@ fn is_costa_rica_signing_cert(cert: &Certificate, subject: &str) -> bool {
     subject.to_uppercase().contains("(FIRMA)")
 }
 
-/// Hardware PKCS#11 signer implementing `underskrift::CryptoSigner`.
-pub struct Pkcs11CardSigner {
+struct ActivePkcs11Session {
     _pkcs11: Pkcs11,
-    session: Mutex<Session>,
+    pkcs11_path: PathBuf,
+    session: Session,
     private_key: ObjectHandle,
+}
+
+/// Hardware PKCS#11 signer implementing `underskrift::CryptoSigner`.
+/// Automatically fails over to a secondary installed PKCS#11 driver (e.g. `asepkcs.dll`)
+/// if the primary driver (e.g. unlicensed `idoPKCS.dll` on a JCOP3 card) succeeds at PIN login
+/// but rejects `C_SignInit` / `C_Sign` with a driver error. Never retries on wrong/locked PIN.
+pub struct Pkcs11CardSigner {
+    active: Mutex<Option<ActivePkcs11Session>>,
+    pin: Zeroizing<String>,
     cert_der: Vec<u8>,
     chain_der: Vec<Vec<u8>>,
     signer_cn: String,
@@ -301,9 +310,13 @@ impl Pkcs11CardSigner {
         chain_der.extend(extra_chain_der);
 
         Ok(Self {
-            _pkcs11: pkcs11,
-            session: Mutex::new(session),
-            private_key,
+            active: Mutex::new(Some(ActivePkcs11Session {
+                _pkcs11: pkcs11,
+                pkcs11_path: pkcs11_path.to_path_buf(),
+                session,
+                private_key,
+            })),
+            pin,
             cert_der,
             chain_der,
             signer_cn,
@@ -318,10 +331,101 @@ impl Pkcs11CardSigner {
 
 impl Drop for Pkcs11CardSigner {
     fn drop(&mut self) {
-        if let Ok(session) = self.session.lock() {
-            let _ = session.logout();
+        if let Ok(mut guard) = self.active.lock() {
+            if let Some(active) = guard.take() {
+                let _ = active.session.logout();
+            }
         }
     }
+}
+
+/// Try opening an alternate installed PKCS#11 DLL that exposes the exact same certificate DER,
+/// authenticate with the already-verified PIN, and return a ready signing session.
+fn open_fallback_session(
+    fallback_path: &Path,
+    pin: &Zeroizing<String>,
+    target_cert_der: &[u8],
+) -> Result<ActivePkcs11Session> {
+    let pkcs11 = get_pkcs11_context(fallback_path)?;
+    let slots = pkcs11
+        .get_slots_with_token()
+        .map_err(|e| FirmaError::Pkcs11(e.to_string()))?;
+
+    for slot in slots {
+        let Ok(session) = pkcs11.open_ro_session(slot) else {
+            continue;
+        };
+
+        // Check if this slot exposes the exact same signing certificate before logging in
+        let Ok(cert_handles) = session.find_objects(&[
+            Attribute::Class(ObjectClass::CERTIFICATE),
+            Attribute::CertificateType(CertificateType::X_509),
+        ]) else {
+            continue;
+        };
+
+        let mut matched_id: Option<Vec<u8>> = None;
+        for handle in cert_handles {
+            let Ok(attrs) =
+                session.get_attributes(handle, &[AttributeType::Id, AttributeType::Value])
+            else {
+                continue;
+            };
+            let mut id = Vec::new();
+            let mut der_bytes = Vec::new();
+            for attr in attrs {
+                match attr {
+                    Attribute::Id(v) => id = v,
+                    Attribute::Value(v) => der_bytes = v,
+                    _ => {}
+                }
+            }
+            if der_bytes == target_cert_der {
+                matched_id = Some(id);
+                break;
+            }
+        }
+
+        let Some(cert_id) = matched_id else {
+            continue;
+        };
+
+        let auth_pin = AuthPin::new(pin.as_str().to_string());
+        if let Err(err) = session.login(UserType::User, Some(&auth_pin)) {
+            let msg = err.to_string();
+            if msg.contains("PIN_INCORRECT") || msg.contains("PinIncorrect") {
+                return Err(FirmaError::IncorrectPin);
+            }
+            if msg.contains("PIN_LOCKED") || msg.contains("PinLocked") {
+                return Err(FirmaError::PinLocked);
+            }
+            if !msg.contains("USER_ALREADY_LOGGED_IN") && !msg.contains("UserAlreadyLoggedIn") {
+                continue;
+            }
+        }
+
+        let Ok(key_handles) = session.find_objects(&[
+            Attribute::Class(ObjectClass::PRIVATE_KEY),
+            Attribute::Id(cert_id),
+        ]) else {
+            let _ = session.logout();
+            continue;
+        };
+
+        if let Some(&private_key) = key_handles.first() {
+            return Ok(ActivePkcs11Session {
+                _pkcs11: pkcs11,
+                pkcs11_path: fallback_path.to_path_buf(),
+                session,
+                private_key,
+            });
+        }
+        let _ = session.logout();
+    }
+
+    Err(FirmaError::Pkcs11(
+        "No matching fallback PKCS#11 session found".into(),
+    ))
 }
 
 /// Extract the Common Name (CN=...) from an RFC 4514 Distinguished Name string.
@@ -339,14 +443,79 @@ impl CryptoSigner for Pkcs11CardSigner {
     fn sign_hash(&self, hash: &[u8]) -> std::result::Result<Vec<u8>, CryptoError> {
         // Wrap raw digest in DigestInfo ASN.1 DER structure for CKM_RSA_PKCS (PKCS#1 v1.5)
         let digest_info = build_rsa_digest_info(self.digest_algorithm, hash);
-        let session = self
-            .session
+        let mut guard = self
+            .active
             .lock()
             .map_err(|_| CryptoError::SigningFailed("PKCS#11 session lock poisoned".into()))?;
 
-        session
-            .sign(&Mechanism::RsaPkcs, self.private_key, &digest_info)
-            .map_err(|e| CryptoError::SigningFailed(format!("PKCS#11 C_Sign failed: {e}")))
+        let primary_err = if let Some(ref active) = *guard {
+            match active
+                .session
+                .sign(&Mechanism::RsaPkcs, active.private_key, &digest_info)
+            {
+                Ok(sig) => return Ok(sig),
+                Err(e) => e.to_string(),
+            }
+        } else {
+            "PKCS#11 session unavailable".to_string()
+        };
+
+        // Primary driver failed C_SignInit/C_Sign even though PIN login succeeded (e.g. unlicensed
+        // Idopte `idoPKCS.dll` rejecting a Bit4id JCOP3 card). Release the failed session and
+        // automatically fail over to any secondary installed PKCS#11 driver (e.g. `asepkcs.dll`).
+        let failed_path = guard.take().map(|a| {
+            let p = a.pkcs11_path.clone();
+            let _ = a.session.logout();
+            p
+        });
+
+        tracing::warn!(
+            "Primary PKCS#11 driver failed C_Sign ({primary_err}); attempting secondary driver failover..."
+        );
+
+        for candidate in discover_pkcs11_paths(None) {
+            if failed_path.as_deref() == Some(candidate.as_path()) {
+                continue;
+            }
+            let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                open_fallback_session(&candidate, &self.pin, &self.cert_der)
+            }));
+            match opened {
+                Ok(Ok(fallback)) => {
+                    match fallback
+                        .session
+                        .sign(&Mechanism::RsaPkcs, fallback.private_key, &digest_info)
+                    {
+                        Ok(sig) => {
+                            tracing::info!(
+                                "PKCS#11 failover succeeded using {}",
+                                candidate.display()
+                            );
+                            *guard = Some(fallback);
+                            return Ok(sig);
+                        }
+                        Err(e) => {
+                            tracing::warn!(
+                                "Fallback driver {} also failed C_Sign: {e}",
+                                candidate.display()
+                            );
+                            let _ = fallback.session.logout();
+                        }
+                    }
+                }
+                Ok(Err(FirmaError::IncorrectPin)) => {
+                    return Err(CryptoError::SigningFailed("PIN_INCORRECT".into()));
+                }
+                Ok(Err(FirmaError::PinLocked)) => {
+                    return Err(CryptoError::SigningFailed("PIN_LOCKED".into()));
+                }
+                _ => {}
+            }
+        }
+
+        Err(CryptoError::SigningFailed(format!(
+            "PKCS#11 C_Sign failed: {primary_err}"
+        )))
     }
 
     fn certificate_der(&self) -> &[u8] {

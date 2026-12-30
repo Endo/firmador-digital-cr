@@ -8,11 +8,11 @@
 
 # Firmador Digital CR (`firmador-digital-cr`)
 
-> **Descargar `.exe` standalone para Windows (v1.0.0):** [**release/firmador-digital-cr-v1.0.0.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v1.0.0.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-digital-cr-v1.0.0.exe) · [Sitio de descarga (`firmador.andy42.com`)](https://firmador.andy42.com)
+> **Descargar `.exe` standalone para Windows (v1.0.0):** [**release/firmador-digital-cr-v1.0.1.exe**](https://github.com/Endo/firmador-digital-cr/raw/main/release/firmador-digital-cr-v1.0.1.exe) · [GitHub Releases](https://github.com/Endo/firmador-digital-cr/releases/latest/download/firmador-digital-cr-v1.0.1.exe) · [Sitio de descarga (`firmador.andy42.com`)](https://firmador.andy42.com)
 > *(~21.1 MB · ejecutable dual: App de Escritorio + CLI · sin Adobe, sin Java y sin Visual Studio runtime)*
-> **SHA-256:** `51e2ecc9705334ee22dcbd415dddb498f7cd4a45fc46dc52b561bdc44ba3a00a` ([`SHA256SUMS.txt`](release/SHA256SUMS.txt))
+> **SHA-256:** `ab07639923e3f8dd788975309247643ab4d784b938ce5676e5c1f9a89ad05f40` ([`SHA256SUMS.txt`](release/SHA256SUMS.txt))
 
-Herramienta **open source** (licencia dual **MIT / Apache-2.0**), rápida y libre de adware para firmar **cualquier tipo de documento** en **un solo paso** usando la **Firma Digital de Costa Rica (BCCR / SINPE)**, escrita en **Rust** + **Tauri 2**.
+Herramienta **open source** (licencia **AGPL-3.0-or-later**), rápida y libre de adware para firmar **cualquier tipo de documento** en **un solo paso** usando la **Firma Digital de Costa Rica (BCCR / SINPE)**, escrita en **Rust** + **Tauri 2**.
 
 ### Formatos soportados
 
@@ -199,7 +199,7 @@ target\release\firmador-digital-cr.exe
 ## Autor, Licencia y Roadmap
 
 - **Autor:** Alberto Mesen Blanco ([@Endo](https://github.com/Endo))
-- **Licencia:** Este proyecto es **open source** y cuenta con licencia dual bajo [**MIT**](LICENSE-MIT) **OR** [**Apache-2.0**](LICENSE-APACHE), a su elección. Contribuciones, auditorías e issues son bienvenidos.
+- **Licencia:** Este proyecto es **open source** bajo licencia [**GNU AGPL-3.0-or-later**](LICENSE). Contribuciones, auditorías e issues son bienvenidos.
 - **Code Signing:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Ver [`CODE_SIGNING.md`](CODE_SIGNING.md).
 
 - [x] `v1.0.0` — Firmador universal nativo (PDF PAdES-B-LTA, Word `.docx` con sellos flotantes 3× Retina + OOXML XAdES-X-L validado en Word y GAUDI, Excel/PowerPoint, ODF, XML/Hacienda EPES y ASiC-E con extracción en 1 clic)

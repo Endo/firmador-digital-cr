@@ -275,7 +275,7 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
             };
             sign_pdf_multi_stamp(&file_bytes, &signer, &base_req, &placements)
                 .await
-                .map_err(|e| format!("Error durante el firmado PAdES-B-LTA: {e}"))?
+                .map_err(|e| friendly_sign_error("PAdES-B-LTA", &e.to_string()))?
         }
         DocumentKind::Xml => {
             let opts = XadesSignOptions {
@@ -288,7 +288,7 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
             };
             sign_xml_enveloped(&file_bytes, &signer, &opts)
                 .await
-                .map_err(|e| format!("Error durante el firmado XML XAdES-B-LTA: {e}"))?
+                .map_err(|e| friendly_sign_error("XML XAdES-B-LTA", &e.to_string()))?
         }
         DocumentKind::Odf => {
             let opts = XadesSignOptions {
@@ -301,7 +301,7 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
             };
             sign_odf(&file_bytes, &signer, &opts)
                 .await
-                .map_err(|e| format!("Error durante el firmado ODF XAdES-B-LTA: {e}"))?
+                .map_err(|e| friendly_sign_error("ODF XAdES-B-LTA", &e.to_string()))?
         }
         DocumentKind::Docx | DocumentKind::Ooxml => {
             let opts = XadesSignOptions {
@@ -331,7 +331,7 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
             };
             sign_ooxml(&file_bytes, &signer, &opts, docx_visual.as_ref())
                 .await
-                .map_err(|e| format!("Error durante el firmado OOXML XAdES-B-LTA: {e}"))?
+                .map_err(|e| friendly_sign_error("OOXML XAdES-X-L", &e.to_string()))?
         }
         DocumentKind::Asice | DocumentKind::Generic => {
             let opts = XadesSignOptions {
@@ -350,7 +350,7 @@ async fn sign_pdf_document(req: SignDocumentRequest) -> Result<SignResult, Strin
                 &opts,
             )
             .await
-            .map_err(|e| format!("Error durante el firmado ASiC-E: {e}"))?
+            .map_err(|e| friendly_sign_error("ASiC-E", &e.to_string()))?
         }
     };
 
@@ -454,6 +454,23 @@ fn open_in_default_viewer(path: String) -> Result<(), String> {
             .map_err(|e| format!("No se pudo abrir el documento: {e}"))?;
     }
     Ok(())
+}
+
+fn friendly_sign_error(format_name: &str, raw: &str) -> String {
+    if raw.contains("PIN_INCORRECT") {
+        return "PIN incorrecto. Verifique su PIN (recuerde: la tarjeta se bloquea tras 3 intentos fallidos).".to_string();
+    }
+    if raw.contains("PIN_LOCKED") {
+        return "Tarjeta bloqueada por demasiados intentos fallidos de PIN.".to_string();
+    }
+    if raw.contains("SignInit")
+        || raw.contains("Some horrible, unrecoverable error")
+        || raw.contains("GeneralError")
+        || raw.contains("CKR_GENERAL_ERROR")
+    {
+        return "El controlador de la tarjeta inteligente rechazó la operación de firma (error de driver/licencia PKCS#11). Reinstale o actualice los controladores oficiales de Firma Digital o desconecte y vuelva a conectar el lector.".to_string();
+    }
+    format!("Error durante el firmado {format_name}: {raw}")
 }
 
 fn friendly_save_error(e: &std::io::Error) -> String {
